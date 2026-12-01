@@ -124,11 +124,12 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; }
 .chip.bl { left: 12px; bottom: 12px; }
 .chip.br { right: 12px; bottom: 12px; }
 .chip.hint { max-width:calc(100% - 24px); white-space:nowrap; }
-.customize-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:4px; }
+.customize-head { position:sticky; top:320px; z-index:11; display:flex; align-items:center; justify-content:space-between; gap:12px; margin:-16px -16px 0; padding:12px 16px; background:var(--surface); border-radius:var(--radius) var(--radius) 0 0; }
 .customize-head h2 { margin:0; }
 .undo-chip { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:36px; padding:0 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font-size:13px; font-weight:600; white-space:nowrap; transition:background .18s ease, opacity .18s ease, transform .18s ease; }
 .undo-chip:not(:disabled):active { transform:scale(.97); }
 .undo-chip:disabled { opacity:.45; }
+@media (min-width:520px) { .customize-head { top:370px; } }
 .seg { position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; background: var(--surface); border-radius: 999px; padding: 3px; z-index: 4; }
 .seg button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 999px; font-size: 12px; font-weight: 600; background: transparent; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
