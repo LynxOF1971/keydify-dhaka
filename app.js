@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js?v=20261202-1';
-import { PRODUCTS, ORDER, UI, esc, tk, extrude } from './products.js?v=20261202-1';
+import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js?v=20261202-2';
+import { PRODUCTS, ORDER, UI, esc, tk, extrude } from './products.js?v=20261202-2';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -15,6 +15,27 @@ const store = {
 let NAME = store.get('ly-name', 'Jisan');
 const STATES = {};
 const stateOf = (pid) => (STATES[pid] ||= PRODUCTS[pid].init(NAME));
+const UNDO = {};
+let undoField = null;
+function rememberUndo(pid) {
+  const history = UNDO[pid] ||= [];
+  history.push({ state: JSON.parse(JSON.stringify(stateOf(pid))), name: NAME });
+  if (history.length > 30) history.shift();
+}
+function undoCustomization(pid) {
+  const prev = UNDO[pid]?.pop();
+  if (!prev) return;
+  STATES[pid] = prev.state;
+  NAME = prev.name;
+  store.set('ly-name', NAME);
+  undoField = null;
+  for (const id of ['home-name', 'pname']) {
+    const input = document.getElementById(id);
+    if (input) { input.value = NAME; updateCount(input); }
+  }
+  refresh(true);
+  toast('Last change undone');
+}
 let homePid = 'clicker';
 let cart = store.get('ly-cart', []);
 const saveCart = () => { store.set('ly-cart', cart); renderTopbar(); };
@@ -32,6 +53,7 @@ const ICON = {
   next: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   logo: '<svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><circle cx="9" cy="14" r="6" fill="none" stroke="#121212" stroke-width="3"/><rect x="12" y="8" width="14" height="12" rx="4" fill="#FF5B1F"/></svg>',
   camera: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  undo: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M4.5 12a8 8 0 1 0 2-5.3L3 10"/></svg>',
   check: '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
 };
 
@@ -62,7 +84,7 @@ function stageHTML(pid, st) {
     ${p.seg ? p.seg(st) : ''}
     <div class="floor" aria-hidden="true"></div>
     <div class="pv"><div class="rot" data-tx="${p.tiltX ?? 14}">${p.custom3d ? p.preview(st) : extrude(p.preview(st), p.baseColor?.(st), undefined, undefined, p.back?.(st))}</div></div>
-    ${ch.bl ? `<span class="chip bl">${esc(ch.bl)}</span>` : ''}
+    <div class="stage-controls">${ch.bl ? `<span class="chip hint">${esc(ch.bl)}</span>` : ''}<button type="button" class="undo-chip" data-act="undo" aria-label="Undo last customization" title="Undo last customization"${UNDO[pid]?.length ? '' : ' disabled'}>${ICON.undo}<span>Undo</span></button></div>
     ${ch.br ? `<span class="chip br">${esc(ch.br)}</span>` : ''}
     ${ch.tap ? `<button type="button" class="chip bl" data-act="tap" style="border:0;min-height:40px;padding:0 14px;background:#121212;color:#fff;font-weight:600">${esc(ch.tap)}</button>` : ''}
     ${ch.nav ? `<div style="position:absolute;right:10px;bottom:10px;display:flex;gap:6px;z-index:4">
@@ -397,6 +419,7 @@ $app.addEventListener('click', (ev) => {
   const set = ev.target.closest('[data-set]');
   if (set) {
     const st = curState(), p = PRODUCTS[curPid()], before = st.name;
+    rememberUndo(curPid()); undoField = null;
     st[set.dataset.set] = set.hasAttribute('data-num') ? Number(set.dataset.val) : set.dataset.val;
     p.onSet?.(st, set.dataset.set);
     if (st.name !== before && curPid() !== 'plate') {
@@ -413,7 +436,9 @@ $app.addEventListener('click', (ev) => {
   if (!act) return;
   const a = act.dataset.act, v = act.dataset.val;
   const st = route.name === 'product' || route.name === 'home' ? curState() : null;
-  if (st && PRODUCTS[curPid()].act?.(st, a, v)) { refresh(true); return; }
+  if (a === 'undo') { undoCustomization(curPid()); return; }
+  if (st && a === 'charm') rememberUndo(curPid());
+  if (st && PRODUCTS[curPid()].act?.(st, a, v)) { undoField = null; refresh(true); return; }
   if (a === 'shop') { WANT_PRODUCTS = true; if (route.name === 'home') showProducts(); else location.hash = '#/'; return; }
   if (a === 'homeprod') { homePid = v; UI.pick = null; refreshHome(true); }
   else if (a === 'cpick') {
@@ -422,7 +447,7 @@ $app.addEventListener('click', (ev) => {
     const btn = UI.pick && document.querySelector(`[data-act=cpick][data-val="${v}"]`), dock = document.getElementById('dock');
     if (btn) window.scrollBy({ top: btn.getBoundingClientRect().top - (64 + (dock ? dock.offsetHeight : 0)) - 30, behavior: 'smooth' });
   }
-  else if (a === 'clearName') { NAME = ''; store.set('ly-name', NAME); const i = document.getElementById('home-name'); i.value = ''; i.focus(); updateCount(i); refreshHome(false); }
+  else if (a === 'clearName') { rememberUndo(curPid()); undoField = null; NAME = ''; store.set('ly-name', NAME); const i = document.getElementById('home-name'); i.value = ''; i.focus(); updateCount(i); refreshHome(false); }
   else if (a === 'add') addToBag();
   else if (a === 'tap') { st.tapped = !st.tapped; refresh(false); }
   else if (a === 'prev') { st.page = Math.max(0, st.page - 1); refresh(true); }
@@ -431,6 +456,7 @@ $app.addEventListener('click', (ev) => {
   else if (a === 'symbol') {
     const keys = [...st.name.replace(/\s+/g, '')];
     if (keys.length >= 10) { toast('A Clicky fits up to 10 keys'); return; }
+    rememberUndo(curPid()); undoField = null;
     st.name += v; NAME = st.name; store.set('ly-name', NAME);
     for (const id of ['pname', 'home-name']) { const i = document.getElementById(id); if (i) { i.value = st.name; updateCount(i); } }
     refresh(false);
@@ -466,6 +492,7 @@ $app.addEventListener('input', (ev) => {
   const el = ev.target;
   if (el.closest('#checkout')) { form[el.name] = el.value; store.set('ly-customer', form); return; }
   const key = el.dataset.bind; if (!key) return;
+  if (undoField !== el) { rememberUndo(curPid()); undoField = el; }
   updateCount(el);
   if (key === 'homeName') {
     NAME = el.value; store.set('ly-name', NAME);
@@ -481,7 +508,7 @@ $app.addEventListener('input', (ev) => {
 });
 $app.addEventListener('change', (ev) => {
   const el = ev.target;
-  if (el.dataset.toggle) { const st = curState(); st[el.dataset.toggle] = el.checked; PRODUCTS[curPid()]?.onSet?.(st, el.dataset.toggle); refresh(true); }
+  if (el.dataset.toggle) { rememberUndo(curPid()); undoField = null; const st = curState(); st[el.dataset.toggle] = el.checked; PRODUCTS[curPid()]?.onSet?.(st, el.dataset.toggle); refresh(true); }
   if (el.hasAttribute('data-photos')) {
     const st = curState();
     const add = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).map((f) => URL.createObjectURL(f));
@@ -490,6 +517,7 @@ $app.addEventListener('change', (ev) => {
     refresh(true);
   }
 });
+$app.addEventListener('focusout', (ev) => { if (ev.target?.dataset?.bind) undoField = null; });
 
 // ── REAL PHOTOS (full-screen viewer) ─────────────────────
 const $lb = document.createElement('div');
