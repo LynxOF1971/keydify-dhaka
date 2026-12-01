@@ -1,141 +1,560 @@
-'use strict';
-const config = window.KEYDIFY;
-const $ = selector => document.querySelector(selector);
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let selectedProduct = null;
-let slideIndex = 0;
-let paused = reducedMotion;
-const dialog = $('#order-dialog');
-const categoryDialog = $('#category-dialog');
-const textElement = (tag, text, className) => { const el = document.createElement(tag); el.textContent = text; if (className) el.className = className; return el; };
-$('#year').textContent = new Date().getFullYear();
-$('#preview-notice').hidden = !config.previewMode;
-function renderProductCards(products, container) {
-  container.replaceChildren();
-  const photos = products.flatMap(product => [...new Set([product.image, ...(product.images || [])].filter(Boolean))].map(src => ({ ...product, galleryImage: src })));
-  photos.forEach(product => {
-    const card = textElement('article', '', 'product-card');
-    const visual = textElement('button', '', 'product-image product-image-button');
-    visual.type = 'button'; visual.setAttribute('aria-label', `Choose ${product.name}`); visual.addEventListener('click', () => openOrder(product));
-    const img = document.createElement('img'); img.src = product.galleryImage || product.image; img.alt = config.previewMode ? 'Brand artwork — product photo pending' : product.name; img.loading = 'lazy';
-    const button = textElement('span', '↗', 'product-order-arrow'); button.setAttribute('aria-hidden', 'true');
-    visual.append(img, textElement('span', config.previewMode ? 'SAMPLE CONCEPT' : 'KEYDIFY DHAKA', 'badge'), button);
-    const meta = textElement('div', '', 'product-meta'); const info = document.createElement('div');
-    const nameButton = textElement('button', product.name); nameButton.style.cssText = 'border:0;background:none;padding:0;text-align:left;font-weight:600'; nameButton.addEventListener('click', () => openOrder(product));
-    const heading = document.createElement('h3'); heading.append(nameButton);
-    info.append(heading, textElement('p', config.categories.find(c => c.id === product.category)?.name || 'Collection'));
-    meta.append(info); card.append(visual, meta); container.append(card);
-  });
-}
-config.categories.forEach(category => {
-  const button = textElement('button', '', 'category-card');
-  button.type = 'button'; button.dataset.category = category.id;
-  button.setAttribute('aria-pressed', 'false');
-  button.setAttribute('aria-controls', 'category-dialog'); button.setAttribute('aria-haspopup', 'dialog');
-  const visual = textElement('span', '', 'category-card-image');
-  const img = document.createElement('img');
-  img.src = category.image || 'assets/keydify-brand.jpeg'; img.alt = ''; img.loading = 'lazy';
-  const arrow = textElement('span', '↗', 'category-card-arrow'); arrow.setAttribute('aria-hidden', 'true');
-  visual.append(img, textElement('span', 'EXPLORE COLLECTION', 'category-card-badge'), arrow);
-  const details = textElement('span', '', 'category-card-details');
-  details.append(textElement('strong', category.name), textElement('span', category.description));
-  button.append(visual, details);
-  button.addEventListener('click', () => {
-    openCategory(category);
-  });
-  $('#filters').append(button);
-});
-function openCategory(category) {
-  const products = config.products.filter(p => p.category === category.id);
-  $('#category-title').textContent = category.name;
-  $('#category-description').textContent = category.description;
-  $('#category-count').textContent = `${products.length} ${products.length === 1 ? 'design' : 'designs'} — choose an image to order`;
-  $('#category-empty').hidden = products.length > 0;
-  renderProductCards(products, $('#category-products'));
-  categoryDialog.showModal(); document.body.classList.add('modal-open');
-}
-$('#close-category').addEventListener('click', () => categoryDialog.close());
-categoryDialog.addEventListener('close', () => { if (!dialog.open) document.body.classList.remove('modal-open'); });
-categoryDialog.addEventListener('click', event => {
-  if (event.target !== categoryDialog) return;
-  const r = categoryDialog.getBoundingClientRect();
-  if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) categoryDialog.close();
-});
-function openOrder(product) {
-  selectedProduct = product;
-  const gallery = $('#order-gallery'); gallery.replaceChildren();
-  const related = [product, ...config.products.filter(p => p.id !== product.id && p.category === product.category)];
-  const seen = new Set();
-  related.forEach(design => [design.image, ...(design.images || [])].filter(Boolean).forEach((src, index) => {
-    const key = design.id + src; if (seen.has(key)) return; seen.add(key);
-    const tile = textElement('button', '', 'order-gallery-tile'); tile.type = 'button';
-    tile.setAttribute('aria-label', `Select ${design.name}, photo ${index + 1}`);
-    tile.setAttribute('aria-pressed', String(design.id === product.id && src === (product.galleryImage || product.image)));
-    const image = document.createElement('img'); image.src = src; image.alt = `${design.name} — photo ${index + 1}`; image.loading = 'lazy';
-    tile.append(image, textElement('span', design.name));
-    tile.addEventListener('click', () => {
-      selectedProduct = {...design, galleryImage: src};
-      $('#order-title').textContent = design.name; $('#order-description').textContent = design.description;
-      gallery.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button === tile)));
-    }); gallery.append(tile);
-  }));
-  $('#order-title').textContent = product.name; $('#order-description').textContent = product.description;
-  $('#order-form').reset(); $('#order-status').textContent = ''; dialog.showModal(); document.body.classList.add('modal-open');
-}
-$('.close-dialog').addEventListener('click', () => dialog.close());
-dialog.addEventListener('close', () => { if (!categoryDialog.open) document.body.classList.remove('modal-open'); });
-dialog.addEventListener('click', event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close(); } });
-function orderMessage() {
-  return `Hi KeyDify Dhaka! I’m interested in ${selectedProduct.name} (${selectedProduct.id}).\n${selectedProduct.galleryImage ? `Selected design photo: ${new URL(selectedProduct.galleryImage, location.href).href}\n` : ''}Customer name: ${$('#customer-name').value.trim()}\nQuantity: ${$('#quantity').value}\n${$('#customisation').value.trim() ? `Personalisation: ${$('#customisation').value.trim()}\n` : ''}Please confirm the available options, total price and delivery.${config.previewMode ? '\nI saw this sample concept on your website.' : ''}`;
-}
-async function copyMessage(message, status) {
-  try { await navigator.clipboard.writeText(message); status.textContent = 'Order details copied. Paste them into your chat.'; return true; }
-  catch { status.textContent = `Copy these details into your chat: ${message}`; return false; }
-}
-function channelUrl(channel, message) {
-  if (channel === 'whatsapp') { const number = config.whatsapp.replace(/\D/g, ''); return /^\d{7,15}$/.test(number) ? `https://wa.me/${number}?text=${encodeURIComponent(message)}` : null; }
-  const page = config.messenger.trim(); return /^[a-zA-Z0-9.\-_]+$/.test(page) ? `https://m.me/${encodeURIComponent(page)}` : null;
-}
-function handoff(channel, message, status) {
-  const url = channelUrl(channel, message);
-  if (!url) { status.textContent = `KeyDify’s ${channel === 'whatsapp' ? 'WhatsApp number' : 'Messenger page'} hasn’t been added yet. Please check back when the store opens.${selectedProduct ? ' You can copy your order details below.' : ''}`; return; }
-  if (channel === 'messenger' && selectedProduct) {
-    copyMessage(message, status); status.textContent = 'Messenger opens in a new tab. Copy your order details and paste them into the chat.';
-  }
-  window.KeydifyStats?.track(channel);
-  const opened = window.open(url, '_blank', 'noopener,noreferrer');
-  if (channel === 'whatsapp') status.textContent = 'WhatsApp opens with your order details ready. Review and send the message to continue.';
-}
-$('#order-form').addEventListener('submit', event => { event.preventDefault(); if (!selectedProduct || !event.target.reportValidity()) return; handoff(event.submitter?.dataset.channel || 'whatsapp', orderMessage(), $('#order-status')); });
-$('#copy-order').addEventListener('click', () => { if ($('#order-form').reportValidity()) copyMessage(orderMessage(), $('#order-status')); });
-document.querySelectorAll('[data-contact]').forEach(button => button.addEventListener('click', () => { selectedProduct = null; handoff(button.dataset.contact, 'Hi KeyDify Dhaka! I’d like to ask about your products.', $('#contact-status')); }));
-function showSlide(index) {
-  const slides = config.slides; if (!slides.length) { $('.hero-art').hidden = true; return; }
-  slideIndex = (index + slides.length) % slides.length; const slide = slides[slideIndex];
-  const old = $('.showcase-media>img, .showcase-media>video');
-  const media = document.createElement(slide.type === 'video' ? 'video' : 'img'); media.src = slide.src;
-  if (slide.type === 'video') { media.muted = true; media.loop = true; media.playsInline = true; media.controls = false; media.autoplay = !paused; if (slide.poster) media.poster = slide.poster; }
-  else media.alt = slide.alt || slide.label;
-  media.style.objectPosition = slide.position || 'center';
-  if (slide.scale) media.style.objectFit = 'cover';
-  old.replaceWith(media);
-  const product = config.products.find(p => p.id === slide.productId);
-  $('#showcase-name').textContent = product?.name || slide.label;
-  
-  $('#showcase-product').setAttribute('aria-label', product ? `View details and order ${product.name}` : 'Explore the collection'); $('#slide-label').textContent = slide.label; $('.slide-progress span').style.width = `${((slideIndex + 1) / slides.length) * 100}%`;
-}
-function updatePause() { $('#pause-slide').textContent = paused ? '▶' : 'Ⅱ'; $('#pause-slide').setAttribute('aria-label', paused ? 'Play slideshow' : 'Pause slideshow'); const video = $('.showcase-media>video'); if (video) { if (paused) video.pause(); else video.play().catch(() => {}); } }
-$('#prev-slide').addEventListener('click', () => showSlide(slideIndex - 1)); $('#next-slide').addEventListener('click', () => showSlide(slideIndex + 1)); $('#pause-slide').addEventListener('click', () => { paused = !paused; updatePause(); });
-let hoverPause = false; $('.hero-art').addEventListener('mouseenter', () => hoverPause = true); $('.hero-art').addEventListener('mouseleave', () => hoverPause = false);
-setInterval(() => { if (!paused && !hoverPause && !document.hidden && !dialog.open && !categoryDialog.open && !$('.hero-art').contains(document.activeElement)) showSlide(slideIndex + 1); }, 1500);
-$('#showcase-product').addEventListener('click', () => {
-  const product = config.products.find(p => p.id === config.slides[slideIndex]?.productId);
-  if (product) openOrder(product);
-  else $('#collection').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth' });
-});
-showSlide(0); updatePause();
+import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js';
+import { PRODUCTS, ORDER, UI, esc, tk, extrude } from './products.js';
 
-// Shareable product links open the corresponding order details on arrival.
-const linkedProductId = new URLSearchParams(location.search).get('product');
-const linkedProduct = config.products.find(product => product.id === linkedProductId);
-if (linkedProduct) openOrder(linkedProduct);
+// ── storage (wrapped: private mode can throw) ──────────────
+// Count whole letters, so a Bangla letter with its vowel sign counts once.
+const SEG = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('bn', { granularity: 'grapheme' }) : null;
+const glyphs = (t) => (SEG ? [...SEG.segment(t)].length : [...t].length);
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
+};
+
+// ── app state ─────────────────────────────────────────────
+let NAME = store.get('ly-name', 'Jisan');
+const STATES = {};
+const stateOf = (pid) => (STATES[pid] ||= PRODUCTS[pid].init(NAME));
+let homePid = 'clicker';
+let cart = store.get('ly-cart', []);
+const saveCart = () => { store.set('ly-cart', cart); renderTopbar(); };
+const cartCount = () => cart.reduce((a, i) => a + i.qty, 0);
+
+const $app = document.getElementById('app');
+const $top = document.getElementById('topbar');
+const $toast = document.getElementById('toast');
+let route = { name: 'home' };
+
+const ICON = {
+  back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+  bag: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.2 12.5H6.2z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/></svg>',
+  clear: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  next: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  logo: '<svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><circle cx="9" cy="14" r="6" fill="none" stroke="#121212" stroke-width="3"/><rect x="12" y="8" width="14" height="12" rx="4" fill="#FF5B1F"/></svg>',
+  camera: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  check: '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+};
+
+function toast(msg) {
+  $toast.textContent = msg;
+  $toast.classList.add('show');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => $toast.classList.remove('show'), 1800);
+}
+
+// ── top bar ───────────────────────────────────────────────
+function renderTopbar() {
+  const n = cartCount();
+  const bagBtn = `<a href="#/bag" class="icon-btn dark" aria-label="Bag, ${n} item${n === 1 ? '' : 's'}">${ICON.bag}${n ? `<span class="badge">${n}</span>` : ''}</a>`;
+  if (route.name === 'home') {
+    $top.innerHTML = `<a href="#/" class="brand" aria-label="${esc(SHOP.name)} home"><img src="brand/logo.png" alt="${esc(SHOP.name)}" width="80" height="44"></a>${bagBtn}`;
+  } else {
+    $top.innerHTML = `<a href="#/" class="icon-btn" aria-label="Back to home">${ICON.back}</a><a href="#/" class="brand" aria-label="${esc(SHOP.name)} home"><img src="brand/logo.png" alt="${esc(SHOP.name)}" width="80" height="44"></a>${route.name === 'bag' ? '<span style="width:44px"></span>' : bagBtn}`;
+  }
+}
+
+// ── shared preview stage ──────────────────────────────────
+function stageHTML(pid, st) {
+  const p = PRODUCTS[pid], ch = p.chips ? p.chips(st) : {};
+  const photos = REAL_PHOTOS?.[pid] || [];
+  return `<span class="chip live">Live preview</span>
+    ${photos.length ? `<button type="button" class="chip photo-btn" data-act="photos" data-val="${pid}"${p.seg ? ' style="top:56px"' : ''}>${ICON.camera}Real photo${photos.length > 1 ? 's' : ''}</button>` : ''}
+    ${p.seg ? p.seg(st) : ''}
+    <div class="floor" aria-hidden="true"></div>
+    <div class="pv"><div class="rot" data-tx="${p.tiltX ?? 14}">${p.custom3d ? p.preview(st) : extrude(p.preview(st), p.baseColor?.(st), undefined, undefined, p.back?.(st))}</div></div>
+    ${ch.bl ? `<span class="chip bl">${esc(ch.bl)}</span>` : ''}
+    ${ch.br ? `<span class="chip br">${esc(ch.br)}</span>` : ''}
+    ${ch.tap ? `<button type="button" class="chip bl" data-act="tap" style="border:0;min-height:40px;padding:0 14px;background:#121212;color:#fff;font-weight:600">${esc(ch.tap)}</button>` : ''}
+    ${ch.nav ? `<div style="position:absolute;right:10px;bottom:10px;display:flex;gap:6px;z-index:4">
+        <button type="button" class="icon-btn" data-act="prev" aria-label="Previous page" style="width:40px;height:40px">${ICON.back}</button>
+        <button type="button" class="icon-btn" data-act="next" aria-label="Next page" style="width:40px;height:40px">${ICON.next}</button></div>` : ''}`;
+}
+
+// ── shared: options, price summary and bar for one product ──
+const nameFieldHTML = (p, st, id) => {
+  const nf = p.nameField, key = nf.key || 'name';
+  return `<div class="stack" style="gap:6px">
+      <div class="field-head"><label for="${id}">${esc(nf.label)}</label><span class="small muted" data-count>${glyphs(st[key])}/${nf.max}</span></div>
+      <div class="big-input"><input id="${id}" data-bind="${key}" data-max="${nf.max}" maxlength="${nf.max * 3}" value="${esc(st[key])}" placeholder="${esc(nf.placeholder)}" autocomplete="off"${nf.upper ? ' autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.06em"' : ''}></div>
+    </div>`;
+};
+function paint(pid, all) {
+  const p = PRODUCTS[pid], st = stateOf(pid);
+  document.getElementById('preview').innerHTML = stageHTML(pid, st);
+  if (all) {
+    // On home the big name box covers every product except the plate, which needs its own number field.
+    const extra = route.name === 'home' && p.nameField?.key ? nameFieldHTML(p, st, 'pname') : '';
+    document.getElementById('options').innerHTML = `<h2>Customize your ${esc(p.id === 'clicker' ? p.title : p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))}</h2>${extra}${p.options(st)}`;
+  }
+  const lines = p.lines(st), price = p.price(st), err = st._tried ? p.check(st) : '';
+  document.getElementById('summary').innerHTML = lines.map(([l, v]) => `<div class="row"><span class="muted">${esc(l)}</span><span>${tk(v)}</span></div>`).join('')
+    + `<div class="row total"><span>Total</span><span>${tk(price)}</span></div>${err ? `<p class="error" role="alert">${esc(err)}</p>` : ''}`;
+  document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">${esc(p.title)}</p><p class="amount">${tk(price)}</p></div>
+    <button type="button" class="cta" data-act="add">Add to bag</button>`;
+}
+const curPid = () => route.name === 'home' ? homePid : route.pid;
+const dockHTML = (p) => `<div class="dock" id="dock"><div class="stage ${p.stageClass || ''}" id="preview"></div></div>`;
+
+// ── HOME ──────────────────────────────────────────────────
+function renderHome() {
+  const p = PRODUCTS[homePid];
+  $app.innerHTML = `
+    <section class="pad stack" style="padding-top:4px">
+      <h1 class="h1">Type a name.<br>See it on anything.</h1>
+      <div class="stack" style="gap:6px">
+        <div class="field-head"><label for="home-name">Your name</label><span class="small muted" data-count>${glyphs(NAME)}/12</span></div>
+        <div class="big-input"><input id="home-name" data-bind="homeName" data-max="12" maxlength="36" value="${esc(NAME)}" placeholder="Type any name" autocomplete="off" enterkeyhint="done">
+          <button type="button" class="clear" data-act="clearName" aria-label="Clear name">${ICON.clear}</button></div>
+      </div>
+    </section>
+    ${dockHTML(p)}
+    <section class="pad" style="margin-top:16px">
+      <h2 class="h2" style="margin-bottom:10px">Choose a product</h2>
+      <div class="products" role="radiogroup" aria-label="Product" id="products"></div>
+    </section>
+    <section class="card" id="options"></section>
+    <section class="card tight" id="summary"></section>
+    <div class="facts"><div><b>2–3 days</b>printing</div><div><b>Free delivery</b>Dhaka ${tk(DELIVERY.freeDhakaFrom)}+</div><div><b>COD</b>bKash · Nagad</div></div>
+    <footer class="site"><span>© ${new Date().getFullYear()} ${esc(SHOP.name)} · ${esc(SHOP.city)}</span>
+      <span style="display:flex;gap:14px"><a href="${esc(SHOP.facebook)}" target="_blank" rel="noopener">Facebook</a><a href="${esc(SHOP.instagram)}" target="_blank" rel="noopener">Instagram</a><a href="https://wa.me/${esc(SHOP.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a></span></footer>
+    <div class="bar" id="bar"></div>`;
+  refreshHome(true);
+  if (WANT_PRODUCTS) setTimeout(showProducts, 60);
+}
+// "Add another product" lands on the start page, scrolled to the product list.
+let WANT_PRODUCTS = false;
+function showProducts() {
+  WANT_PRODUCTS = false;
+  const el = document.getElementById('products'); if (!el) return;
+  scrollTo({ top: el.getBoundingClientRect().top + scrollY - 330, behavior: 'smooth' });
+}
+function refreshHome(all) {
+  const st = stateOf(homePid);
+  if (homePid !== 'plate') st.name = NAME;
+  document.getElementById('preview').className = `stage ${PRODUCTS[homePid].stageClass || ''}`;
+  if (all) document.getElementById('products').innerHTML = ORDER.map((id) => {
+    const q = PRODUCTS[id];
+    return `<button type="button" class="product" role="radio" aria-checked="${id === homePid}" data-act="homeprod" data-val="${id}">
+      <span class="tile" style="background:${q.tile}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${q.icon}</svg></span>
+      <span><b>${esc(q.title)}${q.badge ? ' ★' : ''}</b><span class="price">${q.from}</span></span></button>`;
+  }).join('');
+  paint(homePid, all);
+}
+
+// ── PRODUCT PAGE ──────────────────────────────────────────
+function renderProduct(pid) {
+  const p = PRODUCTS[pid], st = stateOf(pid), nf = p.nameField;
+  if (pid !== 'plate') st.name = NAME;
+  $app.innerHTML = `
+    <section class="pad stack" style="padding-top:4px;gap:6px">
+      ${p.badge ? `<span class="pill-badge">★ ${esc(p.badge)}</span>` : ''}
+      <h1 class="h1" style="font-size:32px">${esc(p.h1)}</h1><p class="lede">${esc(p.lede)}</p>
+    </section>
+    ${nf ? `<section class="pad" style="padding-top:14px">${nameFieldHTML(p, st, 'pname')}</section>` : ''}
+    ${dockHTML(p)}
+    <section class="card" id="options"></section>
+    <section class="card tight" id="summary"></section>
+    <div class="facts">${p.facts.map(([b, t]) => `<div><b>${esc(b)}</b>${esc(t)}</div>`).join('')}</div>
+    ${moreProducts(pid)}
+    <div class="bar" id="bar"></div>`;
+  refreshProduct(true);
+}
+function refreshProduct(all) { paint(route.pid, all); }
+// "Buy more" row under every product: the other products, one tap away.
+const ICON_PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+function moreProducts(skip) {
+  return `<section class="pad more" aria-labelledby="more-h"><h2 class="h2" id="more-h" style="margin-bottom:10px">Buy more from ${esc(SHOP.name)}</h2>
+    <div class="more-row">${ORDER.filter((id) => id !== skip).map((id) => { const q = PRODUCTS[id]; return `<a class="more-card" href="#/p/${id}">
+      <span class="tile" style="background:${q.tile}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${q.icon}</svg></span>
+      <b>${esc(q.title)}</b><span class="price">${q.from}</span></a>`; }).join('')}</div></section>`;
+}
+
+function addToBag() {
+  const pid = curPid(), p = PRODUCTS[pid], st = stateOf(pid);
+  st._tried = true;
+  const err = p.check(st);
+  if (err) { paint(pid, false); toast(err); goToProblem(err); return; }
+  const { photos, _tried, tapped, page, ...rest } = st;
+  const saved = { ...rest, photos: [], view: pid === 'book' ? 'cover' : rest.view, photoCount: photos ? photos.length : 0 };
+  cart.push({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pid, st: saved, label: p.label(st), spec: p.spec(st), unit: p.price(st), qty: 1 });
+  saveCart();
+  st._tried = false;
+  toast('Added to bag');
+  location.hash = '#/bag';
+}
+
+// Scroll to the box that needs filling in (an empty link, phone, name or back text) and put the cursor in it,
+// so the customer doesn't have to hunt for it. Falls back to the price summary.
+function goToProblem(err) {
+  const boxes = [...document.querySelectorAll('#options input[data-bind], .name-field input, #pname, #home-name')];
+  const el = (/phone number/i.test(err) && document.querySelector('[data-bind="phone"]'))
+    || boxes.find((i) => !i.value.trim() && i.offsetParent) || document.getElementById('summary');
+  const dock = document.querySelector('.dock')?.getBoundingClientRect().bottom || 64;
+  const y = el.getBoundingClientRect().top + scrollY - dock - 24;
+  scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+  if (el.tagName === 'INPUT') { el.focus({ preventScroll: true }); el.classList.add('need'); setTimeout(() => el.classList.remove('need'), 2400); }
+}
+
+// ── BAG + CHECKOUT ────────────────────────────────────────
+let form = store.get('ly-customer', { name: '', phone: '', address: '', area: 'dhaka', pay: 'cod', trx: '', note: '' });
+let formTried = false;
+const freeFrom = (area) => (area === 'dhaka' ? DELIVERY.freeDhakaFrom : DELIVERY.freeOutsideFrom) || 0;
+const totals = () => {
+  const count = cartCount(), sub = cart.reduce((a, i) => a + i.unit * i.qty, 0);
+  const need = freeFrom(form.area);
+  const free = need > 0 && sub >= need;
+  const fee = count === 0 || free ? 0 : form.area === 'dhaka' ? DELIVERY.dhaka : DELIVERY.outside;
+  return { count, sub, free, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: sub + fee };
+};
+// Payload for the design link: every item's settings, so the shop can open the exact preview.
+const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+const designLink = (id) => {
+  const items = cart.map((i) => { const { photos, ...s } = i.st; return { p: i.pid, s, q: i.qty }; });
+  return `${location.origin}${location.pathname}#/v/${b64u(JSON.stringify({ id, items }))}`;
+};
+const phoneOk = (v) => /^(?:\+?88)?01[3-9]\d{8}$/.test(v.replace(/[\s-]/g, ''));
+function formErrors() {
+  const e = {};
+  if (!form.name.trim()) e.name = 'Please type your name.';
+  if (!phoneOk(form.phone)) e.phone = 'Type an 11-digit mobile number, like 01712345678.';
+  if (form.address.trim().length < 8) e.address = 'Please type your full address.';
+  return e;
+}
+
+function renderBag() {
+  if (!cart.length) {
+    $app.innerHTML = `<section class="pad stack" style="padding-top:40px;align-items:center;text-align:center">
+      <h1 class="h1" style="font-size:28px">Your bag is empty</h1><p class="lede">Type a name and make something.</p>
+      <a class="cta" href="#/" style="margin-top:8px">Start designing</a></section>`;
+    return;
+  }
+  const t = totals(), e = formTried ? formErrors() : {};
+  const fld = (k, label, input) => `<label class="stack" style="gap:4px"><span class="label">${label}</span>${input}${e[k] ? `<span class="error">${e[k]}</span>` : ''}</label>`;
+  $app.innerHTML = `
+    <section class="pad stack" style="padding-top:4px">
+      <h1 class="h1" style="font-size:28px">Your bag</h1>
+      ${cart.map((i) => `<article class="item">
+        <div class="thumb" inert><div class="mini" style="transform:scale(${PRODUCTS[i.pid].thumbScale || .42})">${PRODUCTS[i.pid].preview(i.st, true)}</div></div>
+        <div class="meta"><p style="font-weight:600">${esc(i.label)}</p><p class="spec">${esc(i.spec)}</p>
+          <div class="row" style="align-items:center;margin-top:6px">
+            <div class="qty" role="group" aria-label="Quantity"><button type="button" data-act="dec" data-val="${i.uid}" aria-label="Fewer">−</button><span>${i.qty}</span><button type="button" data-act="inc" data-val="${i.uid}" aria-label="More">+</button></div>
+            <b>${tk(i.unit * i.qty)}</b></div>
+          </div>
+        <button type="button" class="remove" data-act="remove" data-val="${i.uid}" aria-label="Remove ${esc(i.label)} from bag"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
+      </article>`).join('')}
+      <button type="button" class="add-more" data-act="shop">${ICON_PLUS} Add another product</button>
+      <div id="freenote"></div>
+    </section>
+    <form class="card" id="checkout" novalidate>
+      <h2>Delivery details</h2>
+      ${fld('name', 'Full name', `<input class="input" name="name" autocomplete="name" value="${esc(form.name)}">`)}
+      ${fld('phone', 'Mobile number', `<input class="input" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" value="${esc(form.phone)}">`)}
+      ${fld('address', 'Full address', `<textarea class="input" name="address" rows="3" autocomplete="street-address" placeholder="House, road, area, thana, district">${esc(form.address)}</textarea>`)}
+      <div><p class="group-title">Delivery area</p><div class="grid2">
+        <button type="button" class="opt" data-act="area" data-val="dhaka" aria-pressed="${form.area === 'dhaka'}">Inside Dhaka<small>${tk(DELIVERY.dhaka)}${DELIVERY.freeDhakaFrom ? ` · free from ${tk(DELIVERY.freeDhakaFrom)}` : ''}</small></button>
+        <button type="button" class="opt" data-act="area" data-val="outside" aria-pressed="${form.area === 'outside'}">Outside Dhaka<small>${tk(DELIVERY.outside)}${DELIVERY.freeOutsideFrom ? ` · free from ${tk(DELIVERY.freeOutsideFrom)}` : ''}</small></button></div></div>
+      ${fld('note', 'Note for us <span class="muted" style="font-weight:400">(optional)</span>', `<input class="input" name="note" placeholder="Gift wrap, deadline…" value="${esc(form.note)}">`)}
+    </form>
+    <section class="card tight" id="totals"></section>
+    <p class="pad small muted" style="margin:10px 0 0">"Place order" opens WhatsApp with your order and design already typed. Just press send, and we'll chat to confirm before printing. Custom items can't be returned unless they arrive damaged.</p>
+    <div class="bar" id="bar"></div>`;
+  refreshTotals();
+}
+function refreshTotals() {
+  const t = totals();
+  const where = form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka';
+  document.getElementById('freenote').innerHTML = t.free
+    ? `<p class="note" style="margin:0">🎉 Free delivery ${where}.</p>`
+    : t.need ? `<a class="note" href="#/" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px"><span>Add <b>${tk(t.short)}</b> more for free delivery ${where}</span><b style="white-space:nowrap">+ Add</b></a>` : '';
+  document.getElementById('totals').innerHTML = `
+    <div class="row"><span class="muted">Items (${t.count})</span><span>${tk(t.sub)}</span></div>
+    <div class="row"><span class="muted">Delivery · ${form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'}</span><span>${t.free ? 'Free' : tk(t.fee)}</span></div>
+    <div class="row total"><span>Total</span><span>${tk(t.total)}</span></div>`;
+  document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">Total</p><p class="amount">${tk(t.total)}</p></div>
+    <button type="button" class="cta" data-act="place" style="flex:1;background:#25D366">Place order on WhatsApp</button>`;
+}
+
+function placeOrder() {
+  formTried = true;
+  const errs = formErrors();
+  if (Object.keys(errs).length) {
+    renderBag();
+    toast(Object.values(errs)[0]);
+    document.querySelector('.error')?.closest('label')?.querySelector('input,textarea')?.focus();
+    return;
+  }
+  const t = totals();
+  const d = new Date(), id = `KD-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  const photos = cart.filter((i) => i.pid === 'book').reduce((a, i) => a + i.st.pages * i.qty, 0);
+  const lines = [
+    `New order ${id}`, '',
+    ...cart.map((i, n) => `${n + 1}) ${i.label}\n   ${i.spec}\n   ${i.qty} × ${tk(i.unit)} = ${tk(i.unit * i.qty)}`),
+    '', `Items: ${tk(t.sub)}`, `Delivery (${form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka'}): ${t.free ? 'Free' : tk(t.fee)}`, `Total: ${tk(t.total)}`, '',
+    `Name: ${form.name.trim()}`, `Phone: ${form.phone.trim()}`, `Address: ${form.address.trim()}`,
+    ...(form.note.trim() ? [`Note: ${form.note.trim()}`] : []),
+    '', `See my design (3D preview):`, designLink(id),
+    ...(photos ? ['', `I will send ${photos} photo${photos === 1 ? '' : 's'} for the photobook in this chat.`] : []),
+  ];
+  const order = { id, text: lines.join('\n'), total: t.total, photos, at: d.toISOString() };
+  logToSheet({
+    id, name: form.name.trim(), phone: form.phone.trim(), address: form.address.trim(),
+    area: form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka',
+    items: cart.map((i) => `${i.qty} × ${i.label}`).join('\n'),
+    details: cart.map((i) => `${i.label}: ${i.spec}`).join('\n'),
+    sub: t.sub, delivery: t.free ? 0 : t.fee, total: t.total, photos, note: form.note.trim(), link: designLink(id),
+  });
+  store.set('ly-last-order', order);
+  cart = []; saveCart(); formTried = false;
+  // Go straight to WhatsApp; the done page stays behind with a button to reopen it.
+  const wa = waLink(order.text);
+  const w = window.open(wa, '_blank', 'noopener');
+  location.hash = '#/done';
+  if (!w) setTimeout(() => { location.href = wa; }, 50);
+}
+// Adds the order as a row in the shop's Google Sheet (if one is set in config.js).
+// It runs in the background, so WhatsApp still opens straight away.
+function logToSheet(row) {
+  if (!SHOP.orderSheet) return;
+  try {
+    fetch(SHOP.orderSheet, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(row) }).catch(() => {});
+  } catch { /* the WhatsApp message still has the full order */ }
+}
+const waLink = (text) => `https://wa.me/${SHOP.whatsapp}?text=${encodeURIComponent(text)}`;
+
+// ── DESIGN VIEW (opened from the link in the WhatsApp order) ──
+function renderView(code) {
+  let data;
+  try { data = JSON.parse(unb64u(code)); } catch { data = null; }
+  const items = (data?.items || []).filter((i) => PRODUCTS[i.p]);
+  if (!items.length) {
+    $app.innerHTML = `<section class="pad stack" style="padding-top:40px;align-items:center;text-align:center">
+      <h1 class="h1" style="font-size:28px">This design link is broken</h1><p class="lede">Ask the customer to send the order again.</p>
+      <a class="cta" href="#/" style="margin-top:8px">Go to the shop</a></section>`;
+    return;
+  }
+  $app.innerHTML = `
+    <section class="pad stack" style="padding-top:4px;gap:6px">
+      <h1 class="h1" style="font-size:28px">Order design</h1>
+      ${data.id ? `<p class="lede">Order <b>${esc(data.id)}</b> · ${items.length} item${items.length === 1 ? '' : 's'}</p>` : ''}
+    </section>
+    ${items.map((i, n) => {
+      const p = PRODUCTS[i.p], st = { ...p.init(i.s.name || ''), ...i.s, photos: [] };
+      return `<section class="stack" style="gap:8px;margin-top:18px">
+        <div class="stage ${p.stageClass || ''}" inert><span class="chip live">${n + 1} · ${esc(p.title)}</span>${p.preview(st)}</div>
+        <div class="card tight" style="margin-top:0"><p style="margin:0;font-weight:600">${esc(p.label(st))} × ${i.q || 1}</p><p class="small muted" style="margin:0">${esc(p.spec(st))}</p></div>
+      </section>`;
+    }).join('')}
+    <div style="height:24px"></div>`;
+}
+
+function renderDone() {
+  const o = store.get('ly-last-order', null);
+  if (!o) { location.hash = '#/'; return; }
+  const wa = waLink(o.text);
+  $app.innerHTML = `
+    <section class="card" style="margin-top:24px;align-items:center;text-align:center;gap:14px;padding:32px 20px">
+      <span style="width:68px;height:68px;border-radius:50%;background:var(--ok);display:flex;align-items:center;justify-content:center">${ICON.check}</span>
+      <h1 class="h1" style="font-size:30px">Finish in WhatsApp</h1>
+      <p class="lede">Order <b>${esc(o.id)}</b> · ${tk(o.total)}<br>Your order and design are typed in WhatsApp. Press <b>send</b> there, and we'll reply to confirm before printing.</p>
+      ${o.photos ? `<p class="note" style="margin:0;text-align:left">In the same chat, send your <b>${o.photos} photobook photo${o.photos === 1 ? '' : 's'}</b>.</p>` : ''}
+      <a class="cta wide" href="${wa}" target="_blank" rel="noopener" style="background:#25D366">WhatsApp didn't open? Tap here</a>
+      <button type="button" class="cta wide ghost" data-act="shop">Shop more products</button>
+    </section>
+    <details class="card" style="gap:8px"><summary style="cursor:pointer;font-weight:600">See order details</summary><pre style="white-space:pre-wrap;font:inherit;font-size:14px;margin:8px 0 0">${esc(o.text)}</pre></details>`;
+}
+
+// ── router ───────────────────────────────────────────────
+function parse() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const m = h.match(/^p\/(\w+)/);
+  if (m && PRODUCTS[m[1]]) return { name: 'product', pid: m[1] };
+  if (h === 'bag') return { name: 'bag' };
+  if (h === 'done') return { name: 'done' };
+  const v = h.match(/^v\/([\w-]+)/);
+  if (v) return { name: 'view', code: v[1] };
+  return { name: 'home' };
+}
+function render() {
+  route = parse();
+  UI.pick = null;
+  renderTopbar();
+  if (route.name === 'home') renderHome();
+  else if (route.name === 'product') renderProduct(route.pid);
+  else if (route.name === 'bag') renderBag();
+  else if (route.name === 'view') renderView(route.code);
+  else renderDone();
+  document.title = route.name === 'product' ? `${PRODUCTS[route.pid].title} · ${SHOP.name}` : `${SHOP.name} · Custom 3D-printed keyrings`;
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', render);
+
+// ── events (one delegated handler per type) ──────────────
+const curState = () => stateOf(curPid());
+const refresh = (all) => route.name === 'home' ? refreshHome(all) : refreshProduct(all);
+
+$app.addEventListener('click', (ev) => {
+  const set = ev.target.closest('[data-set]');
+  if (set) {
+    const st = curState(), p = PRODUCTS[curPid()], before = st.name;
+    st[set.dataset.set] = set.hasAttribute('data-num') ? Number(set.dataset.val) : set.dataset.val;
+    p.onSet?.(st, set.dataset.set);
+    if (st.name !== before && curPid() !== 'plate') {
+      // The name was rewritten (English ↔ Bangla): update every name box to match.
+      NAME = st.name; store.set('ly-name', NAME);
+      for (const id of ['pname', 'home-name']) { const i = document.getElementById(id); if (i) { i.value = st.name; updateCount(i); } }
+      toast('Name changed. Edit it if the spelling is off.');
+    }
+    if (set.classList.contains('cpick-opt')) UI.pick = null;
+    refresh(true);
+    return;
+  }
+  const act = ev.target.closest('[data-act]');
+  if (!act) return;
+  const a = act.dataset.act, v = act.dataset.val;
+  const st = route.name === 'product' || route.name === 'home' ? curState() : null;
+  if (st && PRODUCTS[curPid()].act?.(st, a, v)) { refresh(true); return; }
+  if (a === 'shop') { WANT_PRODUCTS = true; if (route.name === 'home') showProducts(); else location.hash = '#/'; return; }
+  if (a === 'homeprod') { homePid = v; UI.pick = null; refreshHome(true); }
+  else if (a === 'cpick') {
+    UI.pick = UI.pick === v ? null : v; refresh(true);
+    // Bring the open list up to just under the docked preview, so the colours and the preview are both on screen.
+    const btn = UI.pick && document.querySelector(`[data-act=cpick][data-val="${v}"]`), dock = document.getElementById('dock');
+    if (btn) window.scrollBy({ top: btn.getBoundingClientRect().top - (64 + (dock ? dock.offsetHeight : 0)) - 30, behavior: 'smooth' });
+  }
+  else if (a === 'clearName') { NAME = ''; store.set('ly-name', NAME); const i = document.getElementById('home-name'); i.value = ''; i.focus(); updateCount(i); refreshHome(false); }
+  else if (a === 'add') addToBag();
+  else if (a === 'tap') { st.tapped = !st.tapped; refresh(false); }
+  else if (a === 'prev') { st.page = Math.max(0, st.page - 1); refresh(true); }
+  else if (a === 'next') { st.page = Math.min(st.pages - 1, st.page + 1); refresh(true); }
+  else if (a === 'page') { st.page = Number(v); st.view = 'inside'; refresh(true); }
+  else if (a === 'symbol') {
+    const keys = [...st.name.replace(/\s+/g, '')];
+    if (keys.length >= 10) { toast('A Clicky fits up to 10 keys'); return; }
+    st.name += v; NAME = st.name; store.set('ly-name', NAME);
+    for (const id of ['pname', 'home-name']) { const i = document.getElementById(id); if (i) { i.value = st.name; updateCount(i); } }
+    refresh(false);
+  }
+  else if (a === 'inc' || a === 'dec' || a === 'remove') {
+    const it = cart.find((x) => x.uid === v); if (!it) return;
+    if (a === 'remove') cart = cart.filter((x) => x !== it);
+    else it.qty = Math.max(1, Math.min(50, it.qty + (a === 'inc' ? 1 : -1)));
+    saveCart(); renderBag();
+  }
+  else if (a === 'area' || a === 'pay') { form[a] = v; store.set('ly-customer', form); renderBag(); }
+  else if (a === 'place') placeOrder();
+  else if (a === 'photos') openPhotos(v, 0);
+});
+
+// Tapping the logo while already on the start page goes back to the top of it.
+document.getElementById('topbar').addEventListener('click', (ev) => {
+  if (ev.target.closest('a[href="#/"]') && route.name === 'home') { ev.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); }
+});
+
+// pressable clicker keys (pointer feedback without re-rendering)
+$app.addEventListener('pointerdown', (ev) => {
+  const k = ev.target.closest('[data-press]'); if (!k) return;
+  k.classList.add('down');
+  setTimeout(() => k.classList.remove('down'), 160);
+});
+
+function updateCount(input) {
+  const c = input.closest('section, .stack, label')?.querySelector('[data-count]');
+  if (c) c.textContent = `${glyphs(input.value)}/${input.dataset.max || input.maxLength}`;
+}
+$app.addEventListener('input', (ev) => {
+  const el = ev.target;
+  if (el.closest('#checkout')) { form[el.name] = el.value; store.set('ly-customer', form); return; }
+  const key = el.dataset.bind; if (!key) return;
+  updateCount(el);
+  if (key === 'homeName') {
+    NAME = el.value; store.set('ly-name', NAME);
+    const hs = stateOf(homePid); if (homePid !== 'plate') hs.name = NAME;
+    refreshHome(PRODUCTS[homePid].onBind?.(hs, 'name') === true); return;
+  }
+  const st = curState();
+  st[key] = el.value;
+  const changed = PRODUCTS[curPid()].onBind?.(st, key) === true;
+  if (key === 'backText') { ROT.y = 180; ROT.released = performance.now(); } // turn it round so they see the back while typing
+  if (key === 'name') { NAME = el.value; store.set('ly-name', NAME); }
+  refresh(changed && !el.closest('#options'));
+});
+$app.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (el.dataset.toggle) { const st = curState(); st[el.dataset.toggle] = el.checked; PRODUCTS[curPid()]?.onSet?.(st, el.dataset.toggle); refresh(true); }
+  if (el.hasAttribute('data-photos')) {
+    const st = curState();
+    const add = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).map((f) => URL.createObjectURL(f));
+    st.photos = st.photos.concat(add).slice(0, st.pages);
+    st.view = 'inside'; st.page = Math.max(0, st.photos.length - 1);
+    refresh(true);
+  }
+});
+
+// ── REAL PHOTOS (full-screen viewer) ─────────────────────
+const $lb = document.createElement('div');
+$lb.className = 'lightbox'; $lb.hidden = true;
+$lb.setAttribute('role', 'dialog'); $lb.setAttribute('aria-modal', 'true'); $lb.setAttribute('aria-label', 'Real photos');
+document.body.appendChild($lb);
+let lb = { pid: null, i: 0, opener: null };
+function openPhotos(pid, i) {
+  const list = REAL_PHOTOS[pid] || []; if (!list.length) return;
+  lb = { pid, i: (i + list.length) % list.length, opener: lb.opener || document.activeElement };
+  const many = list.length > 1;
+  $lb.innerHTML = `<div class="lb-top"><span>${esc(PRODUCTS[pid].title)} · real photo${many ? ` ${lb.i + 1} of ${list.length}` : ''}</span>
+      <button type="button" class="icon-btn" data-lb="close" aria-label="Close photos">${ICON.clear}</button></div>
+    <img src="${esc(list[lb.i])}" alt="Real photo of a ${esc(PRODUCTS[pid].title.toLowerCase())} we printed">
+    ${many ? `<div class="lb-nav"><button type="button" class="icon-btn" data-lb="prev" aria-label="Previous photo">${ICON.back}</button><button type="button" class="icon-btn" data-lb="next" aria-label="Next photo">${ICON.next}</button></div>` : ''}`;
+  $lb.hidden = false; document.body.style.overflow = 'hidden';
+  $lb.querySelector('[data-lb=close]').focus();
+}
+function closePhotos() {
+  $lb.hidden = true; $lb.innerHTML = ''; document.body.style.overflow = '';
+  lb.opener?.focus?.(); lb = { pid: null, i: 0, opener: null };
+}
+$lb.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-lb]');
+  if (b) { const a = b.dataset.lb; if (a === 'close') closePhotos(); else openPhotos(lb.pid, lb.i + (a === 'next' ? 1 : -1)); }
+  else if (ev.target === $lb) closePhotos();
+});
+document.addEventListener('keydown', (ev) => {
+  if ($lb.hidden) return;
+  if (ev.key === 'Escape') closePhotos();
+  if (ev.key === 'ArrowRight') openPhotos(lb.pid, lb.i + 1);
+  if (ev.key === 'ArrowLeft') openPhotos(lb.pid, lb.i - 1);
+});
+
+// ── 3D: drag to turn the preview; it sways gently when left alone ──
+const ROT = { x: 14, y: 0, drag: null, released: 0 };
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+$app.addEventListener('pointerdown', (ev) => {
+  if (!ev.target.closest('.stage') || ev.target.closest('button:not([data-press]), a, input, .seg')) return;
+  ROT.drag = { px: ev.clientX, py: ev.clientY, x: ROT.x, y: ROT.y };
+});
+window.addEventListener('pointermove', (ev) => {
+  if (!ROT.drag) return;
+  ROT.y = ROT.drag.y + (ev.clientX - ROT.drag.px) * .6;
+  ROT.x = Math.max(-35, Math.min(65, ROT.drag.x - (ev.clientY - ROT.drag.py) * .4));
+});
+const letGo = () => { if (!ROT.drag) return; ROT.drag = null; ROT.released = performance.now(); ROT.y = ((ROT.y + 180) % 360 + 360) % 360 - 180; };
+window.addEventListener('pointerup', letGo);
+window.addEventListener('pointercancel', letGo);
+(function spin(t) {
+  const el = document.querySelector('#preview .rot');
+  if (el) {
+    const tx = Number(el.dataset.tx) || 14;
+    if (!ROT.drag && t - ROT.released > 1800) {
+      const ty = calm.matches ? 0 : Math.sin(t / 1500) * 28, txx = tx + (calm.matches ? 0 : Math.sin(t / 2100) * 5);
+      ROT.y += (ty - ROT.y) * .05; ROT.x += (txx - ROT.x) * .05;
+    }
+    el.style.transform = `rotateX(${ROT.x.toFixed(2)}deg) rotateY(${ROT.y.toFixed(2)}deg)`;
+  }
+  requestAnimationFrame(spin);
+})(0);
+
+render();
+// Shadow under the docked preview once it sticks below the top bar.
+window.addEventListener('scroll', () => {
+  const d = document.getElementById('dock');
+  if (d) d.classList.toggle('stuck', d.getBoundingClientRect().top <= 64.5 && window.scrollY > 0);
+}, { passive: true });
