@@ -332,13 +332,17 @@ function placeOrder() {
     return;
   }
   const t = totals();
-  trackMeta('Lead', {
+  const contactEvent = {
     content_name: 'WhatsApp order enquiry',
     content_ids: [...new Set(cart.map((item) => item.pid))],
     content_type: 'product',
     currency: 'BDT',
     value: t.total,
-  });
+  };
+  // This records an enquiry handoff, not a confirmed sale. A purchase is only
+  // confirmed later in the WhatsApp conversation and is not tracked here.
+  trackMeta('Contact', contactEvent);
+  if (typeof window.fbq === 'function') window.fbq('trackCustom', 'WhatsAppClick', contactEvent);
   const d = new Date(), id = `KD-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
   const photos = cart.filter((i) => i.pid === 'book').reduce((a, i) => a + i.st.pages * i.qty, 0);
   const lines = [
