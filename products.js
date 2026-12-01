@@ -598,8 +598,8 @@ const dorieeLetters = (st) => letters(st.name.replace(/\s+/g, '').toUpperCase())
 const doriee = {
   id: 'doriee', baseColor: (st) => C(st.outline), thumbScale: .34, stageClass: 'tall', tiltX: 8, title: 'Doriee', tile: '#7CCCF7',
   icon: '<path d="M2 9c3-3 5-3 7 0"/><path d="M9 9h13"/><path d="M9 9c0 4 2 6 4 7h7"/><rect x="11" y="6" width="4" height="6" rx="1.5"/><rect x="16" y="6" width="4" height="6" rx="1.5"/>',
-  h1: 'Your name on a cord', lede: 'Bubbly letter beads on a soft cord, with charms and colourful beads. Clip it on a bag or bottle.',
-  from: `${tk(PRICES.dorieeBase + PRICES.dorieeLetter)}+`,
+  h1: 'Your name on a cord', lede: 'Bubbly letter beads and colourful accent beads are complimentary. Add charms for ৳30 each.',
+  from: `${tk(PRICES.dorieeBase)}+`,
   nameField: { label: 'Name on the cord', max: PRICES.dorieeMaxLetters, placeholder: 'Type a name', upper: true },
   init: (name) => ({ name, cord: 'sky', fill: 'sky', outline: 'white', charms: ['bloom', 'disc'], beads: 'two', beadA: 'orange', beadB: 'yellow' }),
   preview(st) {
@@ -661,16 +661,16 @@ const doriee = {
   options: (st) => `
     ${swatches('fill', st.fill, 'Letter colour')}
     ${swatches('outline', st.outline, 'Letter outline')}
-    <div><p class="group-title">Charms · <span>pick up to 3, included</span></p>
+    <div><p class="group-title">Charms · <span>৳${PRICES.dorieeCharm} each · pick up to 3</span></p>
       <div class="grid3">${Object.entries(CHARMS).map(([k, c]) => `<button type="button" class="opt" data-act="charm" data-val="${k}" aria-pressed="${st.charms.includes(k)}"><svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true">${c.svg}</svg><small>${c.label}</small></button>`).join('')}</div></div>
-    ${choice('beads', st.beads === 'match' ? 'two' : st.beads, [{ v: 'two', label: 'Pick colours' }, { v: 'rainbow', label: 'Rainbow' }], 'grid2', 'Square beads')}
+    ${choice('beads', st.beads === 'match' ? 'two' : st.beads, [{ v: 'two', label: 'Pick colours' }, { v: 'rainbow', label: 'Rainbow' }], 'grid2', 'Square beads · Complimentary')}
     ${st.beads === 'rainbow' ? '' : `${swatches('beadA', st.beadA || 'orange', 'Beads by the name')}${swatches('beadB', st.beadB || 'yellow', 'Beads by the charms')}`}
     ${swatches('cord', st.cord, 'Cord colour')}`,
   lines(st) {
-    const n = dorieeLetters(st).length;
-    return [['Doriee cord, beads &amp; charms'.replace('&amp;', '&'), PRICES.dorieeBase], ...(n ? [[`${n} letter bead${n === 1 ? '' : 's'} × ${tk(PRICES.dorieeLetter)}`, n * PRICES.dorieeLetter]] : [])];
+    const charms = st.charms.length;
+    return [['Doriee cord & complimentary beads', PRICES.dorieeBase], ...(charms ? [[`${charms} charm${charms === 1 ? '' : 's'} × ${tk(PRICES.dorieeCharm)}`, charms * PRICES.dorieeCharm]] : [])];
   },
-  price: (st) => PRICES.dorieeBase + dorieeLetters(st).length * PRICES.dorieeLetter,
+  price: (st) => PRICES.dorieeBase + st.charms.length * PRICES.dorieeCharm,
   label: (st) => `Doriee · ${dorieeLetters(st).join('')}`,
   spec: (st) => `${dorieeLetters(st).length} letters · ${N(st.fill)} letters, ${N(st.outline)} outline · ${N(st.cord)} cord · charms: ${st.charms.map((c) => CHARMS[c].label).join(', ') || 'none'} · ${st.beads === 'rainbow' ? 'rainbow beads' : st.beads === 'match' ? 'beads match outline' : `${N(st.beadA || 'orange')} beads by name, ${N(st.beadB || 'yellow')} by charms`}`,
   check: (st) => dorieeLetters(st).length ? (HAS_BN.test(st.name) ? 'Doriee letters are English only.' : '') : 'Type a name for the letter beads.',
