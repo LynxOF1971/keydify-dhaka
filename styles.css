@@ -125,7 +125,7 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; }
 .chip.br { right: 12px; bottom: 12px; }
 .chip.hint { max-width:calc(100% - 24px); white-space:nowrap; }
 .undo-bar { height:48px; margin:0 16px; padding:0 10px 8px; display:flex; align-items:center; justify-content:flex-end; background:var(--stage); border-radius:0 0 24px 24px; }
-.undo-chip { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:36px; padding:0 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font-size:13px; font-weight:600; white-space:nowrap; transition:background .18s ease, opacity .18s ease, transform .18s ease; }
+.undo-chip { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:36px; padding:0 12px; border:1px solid #B9D78D; border-radius:10px; background:var(--accent); color:var(--ink); font-size:13px; font-weight:700; white-space:nowrap; transition:background .18s ease, opacity .18s ease, transform .18s ease; }
 .undo-chip:not(:disabled):active { transform:scale(.97); }
 .undo-chip:disabled { opacity:.45; }
 .seg { position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; background: var(--surface); border-radius: 999px; padding: 3px; z-index: 4; }
