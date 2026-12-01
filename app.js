@@ -84,7 +84,7 @@ function stageHTML(pid, st) {
     ${p.seg ? p.seg(st) : ''}
     <div class="floor" aria-hidden="true"></div>
     <div class="pv"><div class="rot" data-tx="${p.tiltX ?? 14}">${p.custom3d ? p.preview(st) : extrude(p.preview(st), p.baseColor?.(st), undefined, undefined, p.back?.(st))}</div></div>
-    <div class="stage-controls">${ch.bl ? `<span class="chip hint">${esc(ch.bl)}</span>` : ''}<button type="button" class="undo-chip" data-act="undo" aria-label="Undo last customization" title="Undo last customization"${UNDO[pid]?.length ? '' : ' disabled'}>${ICON.undo}<span>Undo</span></button></div>
+    ${ch.bl ? `<span class="chip bl hint">${esc(ch.bl)}</span>` : ''}
     ${ch.br ? `<span class="chip br">${esc(ch.br)}</span>` : ''}
     ${ch.tap ? `<button type="button" class="chip bl" data-act="tap" style="border:0;min-height:40px;padding:0 14px;background:#121212;color:#fff;font-weight:600">${esc(ch.tap)}</button>` : ''}
     ${ch.nav ? `<div style="position:absolute;right:10px;bottom:10px;display:flex;gap:6px;z-index:4">
@@ -103,6 +103,14 @@ const nameFieldHTML = (p, st, id) => {
 function paint(pid, all) {
   const p = PRODUCTS[pid], st = stateOf(pid);
   document.getElementById('preview').innerHTML = stageHTML(pid, st);
+  let undoBar = document.getElementById('undo-bar');
+  if (!undoBar) {
+    undoBar = document.createElement('div');
+    undoBar.id = 'undo-bar';
+    undoBar.className = 'undo-bar';
+    document.getElementById('preview').after(undoBar);
+  }
+  undoBar.innerHTML = `<span>Customization</span><button type="button" class="undo-chip" data-act="undo" aria-label="Undo last customization" title="Undo last customization"${UNDO[pid]?.length ? '' : ' disabled'}>${ICON.undo}<span>Undo last change</span></button>`;
   if (all) {
     // On home the big name box covers every product except the plate, which needs its own number field.
     const extra = route.name === 'home' && p.nameField?.key ? nameFieldHTML(p, st, 'pname') : '';
