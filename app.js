@@ -106,11 +106,10 @@ function paint(pid, all) {
   if (all) {
     // On home the big name box covers every product except the plate, which needs its own number field.
     const extra = route.name === 'home' && p.nameField?.key ? nameFieldHTML(p, st, 'pname') : '';
-    document.getElementById('options').innerHTML = `<div class="customize-head"><h2>Customize your ${esc(p.id === 'clicker' ? p.title : p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))}</h2><button type="button" class="undo-chip" data-act="undo" aria-label="Undo last customization" title="Undo last customization"${UNDO[pid]?.length ? '' : ' disabled'}>${ICON.undo}<span>Undo</span></button></div>${extra}${p.options(st)}`;
-  } else {
-    const undoButton = document.querySelector('#options .undo-chip');
-    if (undoButton) undoButton.disabled = !UNDO[pid]?.length;
+    document.getElementById('options').innerHTML = `<h2>Customize your ${esc(p.id === 'clicker' ? p.title : p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))}</h2>${extra}${p.options(st)}`;
   }
+  const undoButton = document.querySelector('#undo-bar .undo-chip');
+  if (undoButton) undoButton.disabled = !UNDO[pid]?.length;
   const lines = p.lines(st), price = p.price(st), err = st._tried ? p.check(st) : '';
   document.getElementById('summary').innerHTML = lines.map(([l, v]) => `<div class="row"><span class="muted">${esc(l)}</span><span>${tk(v)}</span></div>`).join('')
     + `<div class="row total"><span>Total</span><span>${tk(price)}</span></div>${err ? `<p class="error" role="alert">${esc(err)}</p>` : ''}`;
@@ -118,7 +117,7 @@ function paint(pid, all) {
     <button type="button" class="cta" data-act="add">Add to bag</button>`;
 }
 const curPid = () => route.name === 'home' ? homePid : route.pid;
-const dockHTML = (p) => `<div class="dock" id="dock"><div class="stage ${p.stageClass || ''}" id="preview"></div></div>`;
+const dockHTML = (p) => `<div class="dock" id="dock"><div class="stage ${p.stageClass || ''}" id="preview"></div><div id="undo-bar" class="undo-bar"><button type="button" class="undo-chip" data-act="undo" aria-label="Undo last customization" title="Undo last customization" disabled>${ICON.undo}<span>Undo</span></button></div></div>`;
 
 // ── HOME ──────────────────────────────────────────────────
 function renderHome() {
