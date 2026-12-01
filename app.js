@@ -64,6 +64,22 @@ function toast(msg) {
   toast.t = setTimeout(() => $toast.classList.remove('show'), 1800);
 }
 
+function trackMeta(event, params = {}) {
+  if (typeof window.fbq === 'function') window.fbq('track', event, params);
+}
+
+function trackProductView(pid) {
+  const p = PRODUCTS[pid];
+  if (!p) return;
+  trackMeta('ViewContent', {
+    content_name: p.title,
+    content_ids: [pid],
+    content_type: 'product',
+    currency: 'BDT',
+    value: p.price(stateOf(pid)),
+  });
+}
+
 // ── top bar ───────────────────────────────────────────────
 function renderTopbar() {
   const n = cartCount();
@@ -198,6 +214,13 @@ function addToBag() {
   st._tried = true;
   const err = p.check(st);
   if (err) { paint(pid, false); toast(err); goToProblem(err); return; }
+  trackMeta('AddToCart', {
+    content_name: p.title,
+    content_ids: [pid],
+    content_type: 'product',
+    currency: 'BDT',
+    value: p.price(st),
+  });
   const { photos, _tried, tapped, page, ...rest } = st;
   const saved = { ...rest, photos: [], view: pid === 'book' ? 'cover' : rest.view, photoCount: photos ? photos.length : 0 };
   cart.push({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pid, st: saved, label: p.label(st), spec: p.spec(st), unit: p.price(st), qty: 1 });
@@ -309,6 +332,13 @@ function placeOrder() {
     return;
   }
   const t = totals();
+  trackMeta('Lead', {
+    content_name: 'WhatsApp order enquiry',
+    content_ids: [...new Set(cart.map((item) => item.pid))],
+    content_type: 'product',
+    currency: 'BDT',
+    value: t.total,
+  });
   const d = new Date(), id = `KD-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
   const photos = cart.filter((i) => i.pid === 'book').reduce((a, i) => a + i.st.pages * i.qty, 0);
   const lines = [
@@ -408,10 +438,15 @@ function render() {
   else if (route.name === 'bag') renderBag();
   else if (route.name === 'view') renderView(route.code);
   else renderDone();
+  if (route.name === 'home') trackProductView(homePid);
+  else if (route.name === 'product') trackProductView(route.pid);
   document.title = route.name === 'product' ? `${PRODUCTS[route.pid].title} · ${SHOP.name}` : `${SHOP.name} · Custom 3D-printed keyrings`;
   window.scrollTo(0, 0);
 }
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => {
+  render();
+  trackMeta('PageView');
+});
 
 // ── events (one delegated handler per type) ──────────────
 const curState = () => stateOf(curPid());
@@ -442,7 +477,7 @@ $app.addEventListener('click', (ev) => {
   if (st && a === 'charm') rememberUndo(curPid());
   if (st && PRODUCTS[curPid()].act?.(st, a, v)) { undoField = null; refresh(true); return; }
   if (a === 'shop') { WANT_PRODUCTS = true; if (route.name === 'home') showProducts(); else location.hash = '#/'; return; }
-  if (a === 'homeprod') { homePid = v; UI.pick = null; refreshHome(true); }
+  if (a === 'homeprod') { homePid = v; UI.pick = null; refreshHome(true); trackProductView(v); }
   else if (a === 'cpick') {
     UI.pick = UI.pick === v ? null : v; refresh(true);
     // Bring the open list up to just under the docked preview, so the colours and the preview are both on screen.
