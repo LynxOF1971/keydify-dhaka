@@ -12,8 +12,8 @@ export const SHOP = {
   // Numbers customers send bKash / Nagad payments to.
   bkash: '01XXXXXXXXX',
   nagad: '01XXXXXXXXX',
-  facebook: 'https://facebook.com/',
-  instagram: 'https://instagram.com/',
+  facebook: 'https://www.facebook.com/keydify.dhaka/',
+  instagram: 'https://www.instagram.com/keydify.dhaka/',
   // Google Sheet that logs every order. Paste your Apps Script web app link here
   // (it ends in /exec). Leave it empty to turn the sheet off. Steps: google-sheet/SETUP.md
   orderSheet: '',
@@ -41,7 +41,7 @@ export const PRICES = {
   bookMaxPages: 8,
   bookName: 70,
   name: 150,
-  nfc: 150, // added to the name keychain
+  nfc: 200, // added to the name keychain; NFC keychain total is ৳350
   plate: 200,
   dorieeBase: 150, // cord, charms, beads and caps
   dorieeLetter: 30, // each letter bead
