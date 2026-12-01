@@ -43,8 +43,8 @@ export const PRICES = {
   name: 150,
   nfc: 200, // added to the name keychain; NFC keychain total is ৳350
   plate: 200,
-  dorieeBase: 150, // cord, charms, beads and caps
-  dorieeLetter: 30, // each letter bead
+  dorieeBase: 150, // cord and beads; letter beads are complimentary
+  dorieeCharm: 30, // each selected charm
   dorieeMaxLetters: 10,
   backText: 70, // writing on the back of a name keychain, NFC keychain or backpack keyring
   plateBack: 70, // phone number printed on the back of the number plate
