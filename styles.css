@@ -124,9 +124,9 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; }
 .chip.bl { left: 12px; bottom: 12px; }
 .chip.br { right: 12px; bottom: 12px; }
 .chip.hint { max-width:calc(100% - 24px); white-space:nowrap; }
-.undo-bar { margin:10px 16px 0; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.undo-bar > span { color:var(--muted); font-size:12px; font-weight:600; }
-.undo-chip { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:38px; padding:0 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); font-size:13px; font-weight:600; white-space:nowrap; transition:background .18s ease, opacity .18s ease, transform .18s ease; }
+.customize-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:4px; }
+.customize-head h2 { margin:0; }
+.undo-chip { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:36px; padding:0 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font-size:13px; font-weight:600; white-space:nowrap; transition:background .18s ease, opacity .18s ease, transform .18s ease; }
 .undo-chip:not(:disabled):active { transform:scale(.97); }
 .undo-chip:disabled { opacity:.45; }
 .seg { position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; background: var(--surface); border-radius: 999px; padding: 3px; z-index: 4; }

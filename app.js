@@ -103,18 +103,13 @@ const nameFieldHTML = (p, st, id) => {
 function paint(pid, all) {
   const p = PRODUCTS[pid], st = stateOf(pid);
   document.getElementById('preview').innerHTML = stageHTML(pid, st);
-  let undoBar = document.getElementById('undo-bar');
-  if (!undoBar) {
-    undoBar = document.createElement('div');
-    undoBar.id = 'undo-bar';
-    undoBar.className = 'undo-bar';
-    document.getElementById('preview').after(undoBar);
-  }
-  undoBar.innerHTML = `<span>Customization</span><button type="button" class="undo-chip" data-act="undo" aria-label="Undo last customization" title="Undo last customization"${UNDO[pid]?.length ? '' : ' disabled'}>${ICON.undo}<span>Undo last change</span></button>`;
   if (all) {
     // On home the big name box covers every product except the plate, which needs its own number field.
     const extra = route.name === 'home' && p.nameField?.key ? nameFieldHTML(p, st, 'pname') : '';
-    document.getElementById('options').innerHTML = `<h2>Customize your ${esc(p.id === 'clicker' ? p.title : p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))}</h2>${extra}${p.options(st)}`;
+    document.getElementById('options').innerHTML = `<div class="customize-head"><h2>Customize your ${esc(p.id === 'clicker' ? p.title : p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))}</h2><button type="button" class="undo-chip" data-act="undo" aria-label="Undo last customization" title="Undo last customization"${UNDO[pid]?.length ? '' : ' disabled'}>${ICON.undo}<span>Undo</span></button></div>${extra}${p.options(st)}`;
+  } else {
+    const undoButton = document.querySelector('#options .undo-chip');
+    if (undoButton) undoButton.disabled = !UNDO[pid]?.length;
   }
   const lines = p.lines(st), price = p.price(st), err = st._tried ? p.check(st) : '';
   document.getElementById('summary').innerHTML = lines.map(([l, v]) => `<div class="row"><span class="muted">${esc(l)}</span><span>${tk(v)}</span></div>`).join('')
