@@ -374,8 +374,15 @@ function placeOrder() {
 // It runs in the background, so WhatsApp still opens straight away.
 function logToSheet(row) {
   if (!SHOP.orderSheet) return;
+  const body = JSON.stringify(row);
   try {
-    fetch(SHOP.orderSheet, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(row) }).catch(() => {});
+    // Beacon is designed to finish small POSTs while the page is navigating
+    // away to WhatsApp. Fall back to keepalive fetch if the browser can't queue it.
+    if (navigator.sendBeacon && navigator.sendBeacon(
+      SHOP.orderSheet,
+      new Blob([body], { type: 'text/plain;charset=UTF-8' }),
+    )) return;
+    fetch(SHOP.orderSheet, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body }).catch(() => {});
   } catch { /* the WhatsApp message still has the full order */ }
 }
 const waLink = (text) => `https://wa.me/${SHOP.whatsapp}?text=${encodeURIComponent(text)}`;
