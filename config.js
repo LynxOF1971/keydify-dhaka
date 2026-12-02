@@ -16,7 +16,7 @@ export const SHOP = {
   instagram: 'https://www.instagram.com/keydify.dhaka/',
   // Google Sheet that logs every order. Paste your Apps Script web app link here
   // (it ends in /exec). Leave it empty to turn the sheet off. Steps: google-sheet/SETUP.md
-  orderSheet: '',
+  orderSheet: 'https://script.google.com/macros/s/AKfycbzlD4dtmHJKpao1pyaBtLN2uPC4wHCaRyPjezDqyihXkAz4Hd6s10BC9TJmTSx4x4ttBg/exec',
 };
 
 // Delivery fees in taka. Delivery is free when the items total
@@ -84,4 +84,3 @@ export const REAL_PHOTOS = {
   name: [],
   doriee: ['photos/doriee-1.jpg'],
 };
-
