@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js?v=20261202-2';
-import { PRODUCTS, ORDER, UI, esc, tk, extrude } from './products.js?v=20261202-2';
+import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js?v=20261202-7';
+import { PRODUCTS, ORDER, UI, esc, tk, extrude } from './products.js?v=20261202-7';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
