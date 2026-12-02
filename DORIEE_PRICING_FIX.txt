@@ -1,0 +1,1 @@
+// Doriee pricing will be updated in config.js and products.js
