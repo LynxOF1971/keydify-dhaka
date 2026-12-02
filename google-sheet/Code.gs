@@ -1,46 +1,64 @@
-// Layerly orders → Google Sheet
-// Paste this into Extensions → Apps Script in your order sheet, then deploy it as a web app
-// (steps in google-sheet/SETUP.md). Every order placed on the website adds one row.
+// KeyDify website order enquiries → Google Sheet.
+// Bind this Apps Script project to the KeyDify order spreadsheet.
 
-const SHEET_NAME = 'Orders';
+const SHEET_NAME = 'Order enquiries';
 const HEADERS = [
-  'Time', 'Order ID', 'Customer name', 'Phone', 'Address', 'Area',
-  'Items', 'Item details', 'Items total (৳)', 'Delivery (৳)', 'Total (৳)',
-  'Photos to send', 'Note', 'Design link', 'Status',
+  'Received at', 'Order ID', 'Customer name', 'Phone', 'Address', 'Delivery area',
+  'Items', 'Customization details', 'Items total (৳)', 'Delivery (৳)', 'Order total (৳)',
+  'Photos to send', 'Customer note', 'Design preview link', 'Status',
 ];
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(10000); // two orders at the same moment won't overwrite each other
+  lock.waitLock(10000);
   try {
-    const o = JSON.parse(e.postData.contents);
-    const sheet = getSheet_();
-    sheet.appendRow([
-      new Date(), o.id, o.name, "'" + o.phone, o.address, o.area,
-      o.items, o.details, o.sub, o.delivery, o.total,
-      o.photos || '', o.note || '', o.link, 'New',
+    const order = JSON.parse(e?.postData?.contents || '{}');
+    if (![order.id, order.name, order.phone, order.address, order.items].every((value) => String(value || '').trim())) {
+      return ContentService.createTextOutput('missing required order fields');
+    }
+
+    getSheet_().appendRow([
+      new Date(), safeCell_(order.id), safeCell_(order.name), "'" + digits_(order.phone),
+      safeCell_(order.address), safeCell_(order.area), safeCell_(order.items), safeCell_(order.details),
+      number_(order.sub), number_(order.delivery), number_(order.total), number_(order.photos),
+      safeCell_(order.note || ''), safeCell_(order.link), 'Unconfirmed enquiry',
     ]);
     return ContentService.createTextOutput('ok');
   } catch (err) {
-    return ContentService.createTextOutput('error: ' + err);
+    console.error(err);
+    return ContentService.createTextOutput('error');
   } finally {
     lock.releaseLock();
   }
 }
 
-// Opening the web app link in a browser just says it's working.
 function doGet() {
-  return ContentService.createTextOutput('Layerly order sheet is connected.');
+  return ContentService.createTextOutput('KeyDify order enquiry sheet is connected.');
 }
 
 function getSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = ss.getSheetByName(SHEET_NAME);
-  if (!sheet) sheet = ss.insertSheet(SHEET_NAME);
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = spreadsheet.getSheetByName(SHEET_NAME);
+  if (!sheet) sheet = spreadsheet.insertSheet(SHEET_NAME);
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(HEADERS);
     sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
     sheet.setFrozenRows(1);
   }
   return sheet;
+}
+
+function safeCell_(value) {
+  const text = String(value ?? '').slice(0, 5000);
+  // Stop customer supplied text from being interpreted as a spreadsheet formula.
+  return /^[=+@\-]/.test(text) ? "'" + text : text;
+}
+
+function digits_(value) {
+  return String(value ?? '').replace(/\D/g, '').slice(0, 20);
+}
+
+function number_(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
 }
