@@ -41,7 +41,7 @@ export const PRICES = {
   bookMaxPages: 8,
   bookName: 70,
   name: 150,
-  nfc: 200, // added to the name keychain; NFC keychain total is ৳350
+  nfc: 150, // added to the name keychain; NFC keychain total is ৳300
   plate: 200,
   dorieeBase: 150, // cord and beads; letter beads are complimentary
   dorieeCharm: 30, // each selected charm
@@ -84,3 +84,4 @@ export const REAL_PHOTOS = {
   name: [],
   doriee: ['photos/doriee-1.jpg'],
 };
+
