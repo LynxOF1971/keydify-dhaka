@@ -389,3 +389,8 @@ footer.site a { color: var(--muted); }
 
 /* The box the customer still needs to fill in */
 input.need { border-color: #C0261D !important; box-shadow: 0 0 0 4px rgba(192, 38, 29, .15) !important; }
+
+/* Material and payment info cards */
+.info-card h2 { font-size: 16px; }
+.info-card p { font-size: 14px; line-height: 1.6; }
+.info-card .perks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }

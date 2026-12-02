@@ -11,6 +11,17 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
 
+// ── shop info shown on the home page and in the bag ────────
+const MATERIAL_HTML = `<section class="card tight info-card">
+  <h2>✨ Material: Premium PLA+ Plastic</h2>
+  <ul class="perks"><li>💧 Waterproof</li><li>💪 Solid &amp; durable — <span lang="bn">ভাঙবে না</span></li><li>🎨 Color long-lasting — <span lang="bn">রং উঠবে না</span></li></ul>
+</section>`;
+const PAYMENT_HTML = `<section class="card tight info-card" lang="bn">
+  <p><b>💙 Product-এর মূল্য সম্পূর্ণ Cash on Delivery-তেই পরিশোধ করতে পারবেন।</b></p>
+  <p>যেহেতু product-টি আপনার জন্য customised করে তৈরি করা হবে, তাই শুধু delivery charge-টুকু advance করতে হবে। 🚚</p>
+  <p>বাকি product-এর টাকা delivery পাওয়ার পর pay করবেন। ✅</p>
+</section>`;
+
 // ── app state ─────────────────────────────────────────────
 let NAME = store.get('ly-name', 'Jisan');
 const STATES = {};
@@ -155,6 +166,8 @@ function renderHome() {
     <section class="card" id="options"></section>
     <section class="card tight" id="summary"></section>
     <div class="facts"><div><b>2–3 days</b>printing</div><div><b>Free delivery</b>Dhaka ${tk(DELIVERY.freeDhakaFrom)}+</div><div><b>COD</b>bKash · Nagad</div></div>
+    ${MATERIAL_HTML}
+    ${PAYMENT_HTML}
     <footer class="site"><span>© ${new Date().getFullYear()} ${esc(SHOP.name)} · ${esc(SHOP.city)}</span>
       <span style="display:flex;gap:14px"><a href="${esc(SHOP.facebook)}" target="_blank" rel="noopener">Facebook</a><a href="${esc(SHOP.instagram)}" target="_blank" rel="noopener">Instagram</a><a href="https://wa.me/${esc(SHOP.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a></span></footer>
     <div class="bar" id="bar"></div>`;
@@ -304,6 +317,7 @@ function renderBag() {
       ${fld('note', 'Note for us <span class="muted" style="font-weight:400">(optional)</span>', `<input class="input" name="note" placeholder="Gift wrap, deadline…" value="${esc(form.note)}">`)}
     </form>
     <section class="card tight" id="totals"></section>
+    ${PAYMENT_HTML}
     <p class="pad small muted" style="margin:10px 0 0">"Place order" opens WhatsApp with your order and design already typed. Just press send, and we'll chat to confirm before printing. Custom items can't be returned unless they arrive damaged.</p>
     <div class="bar" id="bar"></div>`;
   refreshTotals();
