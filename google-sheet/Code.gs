@@ -2,6 +2,7 @@
 // Bind this Apps Script project to the KeyDify order spreadsheet.
 
 const SHEET_NAME = 'Order enquiries';
+const SPREADSHEET_ID = '1dZbnAcd31xL33agXaS9uhbVVS6lk76ujPEtWJqVimiE';
 const HEADERS = [
   'Received at', 'Order ID', 'Customer name', 'Phone', 'Address', 'Delivery area',
   'Items', 'Customization details', 'Items total (৳)', 'Delivery (৳)', 'Order total (৳)',
@@ -37,7 +38,7 @@ function doGet() {
 }
 
 function getSheet_() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
   let sheet = spreadsheet.getSheetByName(SHEET_NAME);
   if (!sheet) sheet = spreadsheet.insertSheet(SHEET_NAME);
   if (sheet.getLastRow() === 0) {
