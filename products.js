@@ -679,6 +679,8 @@ const doriee = {
   facts: [['Soft', 'paracord'], ['2–3 days', 'printing'], ['COD', 'bKash · Nagad']],
 };
 
+// Drawing pieces shared with flat-design.js, so the JPG matches the preview.
+export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit };
 export const PRODUCTS = { clicker, name: nameKey, plate, doriee, book, bag, nfc };
 export const ORDER = ['clicker', 'name', 'plate', 'doriee', 'book', 'bag', 'nfc'];
 export { SHOP };
