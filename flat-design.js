@@ -3,9 +3,9 @@
 // Loaded only when someone presses "Download JPG" on the order design page.
 import * as hb from './vendor/hb.js';
 import Clip from './vendor/clipper.js';
-import { KIT } from './products.js?v=20261203-1';
+import { KIT } from './products.js?v=20261206-1';
 
-const { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit } = KIT;
+const { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS } = KIT;
 
 // Print rules, in mm (0.4 mm nozzle).
 const HOLE_R = 2.25, TAB_R = 5;          // 4.5 mm hole with 2.75 mm of plastic around it
@@ -28,7 +28,8 @@ const minus = (a, b) => bool(CT.ctDifference, a, b);
 const within = (a, b) => bool(CT.ctIntersection, a, b);
 const offset = (paths, mm, end = ET.etClosedPolygon) => {
   const o = new Clip.ClipperOffset(2, .01 * K), out = new Clip.Paths();
-  o.AddPaths(paths, JT.jtRound, end);
+  // Tiny edges make Clipper's offset throw out stray spikes, so tidy the outline first.
+  o.AddPaths(end === ET.etClosedPolygon ? Clip.Clipper.CleanPolygons(paths, .003 * K) : paths, JT.jtRound, end);
   o.Execute(out, mm * K);
   return out;
 };
@@ -107,6 +108,42 @@ function icon(markup, x, y, size, line) {
   return union(out);
 }
 
+// A Clicky symbol (24×24 grid) → solid shapes at x, y, `size` mm wide. Details drawn in the key
+// colour (a cat's eyes, the flower's centre) become holes, so the base shows through.
+function symbol(ch, x, y, size) {
+  const k = size / 24, ink = [], holes = [], stack = [{ fill: 'INK', stroke: 'none', sw: 0, rot: [] }];
+  const attr = (t, n) => (t.match(new RegExp(`\\s${n}="([^"]+)"`)) || [])[1];
+  const rotOf = (t) => { const m = (attr(t, 'transform') || '').match(/rotate\(([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\)/); return m ? [m.slice(1).map(Number)] : []; };
+  const turn = (pts, rots) => pts.map(([px, py]) => {
+    for (let i = rots.length - 1; i >= 0; i--) { const [a, cx, cy] = rots[i], r = a * Math.PI / 180, dx = px - cx, dy = py - cy; px = cx + dx * Math.cos(r) - dy * Math.sin(r); py = cy + dx * Math.sin(r) + dy * Math.cos(r); }
+    return [x + px * k, y + py * k];
+  });
+  const ring = (cx, cy, rx, ry, n = 96) => Array.from({ length: n }, (_, i) => [cx + rx * Math.cos(i / n * 2 * Math.PI), cy + ry * Math.sin(i / n * 2 * Math.PI)]);
+  for (const t of SYMBOLS[ch].svg('INK', 'HOLE').match(/<\/?[a-z]+[^>]*>/g) || []) {
+    const top = stack.at(-1);
+    if (t.startsWith('</g')) { stack.pop(); continue; }
+    const own = { fill: attr(t, 'fill') ?? top.fill, stroke: attr(t, 'stroke') ?? top.stroke, sw: Number(attr(t, 'stroke-width') ?? top.sw), rot: [...top.rot, ...rotOf(t)] };
+    if (t.startsWith('<g')) { if (!t.endsWith('/>')) stack.push(own); continue; }
+    let subs;
+    if (t.startsWith('<path')) subs = flatten(attr(t, 'd')).map((s) => ({ closed: s.closed, pts: s.pts }));
+    else if (t.startsWith('<circle')) subs = [{ closed: true, pts: ring(+attr(t, 'cx'), +attr(t, 'cy'), +attr(t, 'r'), +attr(t, 'r')) }];
+    else if (t.startsWith('<ellipse')) subs = [{ closed: true, pts: ring(+attr(t, 'cx'), +attr(t, 'cy'), +attr(t, 'rx'), +attr(t, 'ry')) }];
+    else if (t.startsWith('<rect')) subs = rectPts(t);
+    else continue;
+    const solid = (s) => toInt([turn(s.pts, own.rot)]);
+    for (const s of subs) {
+      const into = own.fill === 'HOLE' ? holes : ink;
+      if (own.fill !== 'none' && s.closed !== false) into.push(...solid(s));
+      if (own.stroke !== 'none' && own.sw) into.push(...offset(solid(s), own.sw * k / 2, s.closed ? ET.etClosedLine : ET.etOpenRound));
+    }
+  }
+  function rectPts(t) {
+    const rx = +(attr(t, 'rx') || 0), X = +attr(t, 'x'), Y = +attr(t, 'y'), W = +attr(t, 'width'), H = +attr(t, 'height');
+    return [{ closed: true, pts: flatten(`M${X + rx} ${Y}H${X + W - rx}A${rx} ${rx} 0 0 1 ${X + W} ${Y + rx}V${Y + H - rx}A${rx} ${rx} 0 0 1 ${X + W - rx} ${Y + H}H${X + rx}A${rx} ${rx} 0 0 1 ${X} ${Y + H - rx}V${Y + rx}A${rx} ${rx} 0 0 1 ${X + rx} ${Y}Z`)[0].pts }];
+  }
+  return minus(union(ink), holes);
+}
+
 // ── text → outlines. HarfBuzz joins Bangla letters (যুক্তাক্ষর) the same way the browser does. ──
 const FILES = { fredoka: 'fredoka.ttf', rainbow: 'rainbow.otf', bartex: 'bartex.ttf', rapunled: 'rapunled.otf', vampire: 'vampire-wars.otf', lobster: 'lobster.ttf', minecrafter: 'minecrafter.ttf', junigarden: 'junigarden-swash.otf', baloo: 'baloo-da-2.ttf', abusayed: 'abu-sayed.ttf' };
 const read = async (file) => {
@@ -147,6 +184,7 @@ function outline(text, fonts) {
       pen += g.xAdvance / f.upem;
     }
   }
+  polys.advance = pen;
   return polys;
 }
 const place = (polys, size, dx = 0, dy = 0) => union(toInt(polys.map((p) => p.map(([x, y]) => [x * size + dx, y * size + dy]))));
@@ -165,8 +203,11 @@ const reversed = (paths, w) => paths.map((p) => p.map(({ X, Y }) => ({ X: Math.r
 // ── name keychain ──
 function nameAt(st, polys, s) {
   const f = F(st.font), raw = st.name.trim(), cut = st.style === 'cut';
-  const size = (cut ? fit(raw, 230, f.wf, 60, 22) : fit(raw, 210, f.wf, 48, 20)) * s;
+  const sym = SYMBOLS[st.sym] ? st.sym : '', fitText = raw + (sym ? 'MM' : '');
+  const size = (cut ? fit(fitText, 230, f.wf, 60, 22) : fit(fitText, 210, f.wf, 48, 20)) * s;
   let text = place(polys, size);
+  // Same placement as the preview: a box .85 em wide, .12 em from the name, centred on the line.
+  if (sym) { const S = size * .85, gap = size * .12, sx = st.symPos === 'start' ? -gap - S : polys.advance * size + gap; text = union(text, symbol(sym, sx, -.37 * size - S / 2, S)); }
   const b = bounds(text);
   let body, hx;
   if (cut) {
@@ -198,7 +239,7 @@ const finish = (body, [x, y]) => {
 async function nameDesign(st, width) {
   const polys = outline(st.name.trim(), await stack(st.font));
   const auto = !width;
-  width ||= Math.min(110, Math.max(50, st.name.length * 7.5 + 22)); // same estimate the shop page shows
+  width ||= Math.min(110, Math.max(50, (st.name.length + (SYMBOLS[st.sym] ? 1.4 : 0)) * 7.5 + 22)); // same estimate the shop page shows
   const measure = (s) => { const d = nameAt(st, polys, s); return { ...d, w: bounds(union(d.body, circle(...d.hole, TAB_R))).w }; };
   let lo = .02, hi = 3;
   for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2, d = measure(m); if (d.w > width || (auto && d.letterH > MAX_LETTER_H)) hi = m; else lo = m; }

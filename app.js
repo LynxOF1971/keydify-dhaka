@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js?v=20261202-7';
-import { PRODUCTS, ORDER, UI, esc, tk, extrude } from './products.js?v=20261203-1';
+import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js?v=20261206-1';
+import { PRODUCTS, ORDER, UI, esc, tk, extrude } from './products.js?v=20261206-1';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -138,7 +138,7 @@ function paint(pid, all) {
   const undoButton = document.querySelector('#undo-bar .undo-chip');
   if (undoButton) undoButton.disabled = !UNDO[pid]?.length;
   const lines = p.lines(st), price = p.price(st), err = st._tried ? p.check(st) : '';
-  document.getElementById('summary').innerHTML = lines.map(([l, v]) => `<div class="row"><span class="muted">${esc(l)}</span><span>${tk(v)}</span></div>`).join('')
+  document.getElementById('summary').innerHTML = lines.map(([l, v]) => `<div class="row"><span class="muted">${esc(l)}</span><span>${v === 0 ? 'Free' : tk(v)}</span></div>`).join('')
     + `<div class="row total"><span>Total</span><span>${tk(price)}</span></div>${err ? `<p class="error" role="alert">${esc(err)}</p>` : ''}`;
   document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">${esc(p.title)}</p><p class="amount">${tk(price)}</p></div>
     <button type="button" class="cta" data-act="add">Add to bag</button>`;
@@ -438,7 +438,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261203-1');
+    const { flatJPG } = await import('./flat-design.js?v=20261206-1');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, st.name.trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';

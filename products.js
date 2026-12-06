@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261202-7';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261206-1';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -547,36 +547,53 @@ const nameKey = {
   h1: 'Your name, printed in layers', lede: 'Raised letters on a base that follows your name. Add an NFC chip if you like.',
   from: tk(PRICES.name),
   nameField: { label: 'Name on the keychain', max: 12, placeholder: 'Type a name' },
-  init: (name) => ({ name, style: 'cut', font: HAS_BN.test(name) ? 'baloo' : 'fredoka', base: 'sky', text: 'yellow', view: 'tilt', nfc: false, platform: 'ig', link: '', backOn: false, backText: '' }),
+  init: (name) => ({ name, style: 'cut', font: HAS_BN.test(name) ? 'baloo' : 'fredoka', base: 'sky', text: 'yellow', view: 'tilt', nfc: false, platform: 'ig', link: '', backOn: false, backText: '', sym: '', symPos: 'end' }),
   back: (st) => backFace(st, C(st.text)),
   preview(st) {
-    const f = F(st.font), raw = st.name.trim() || 'Jisan', a = C(st.base), b = C(st.text);
+    const f = F(st.font), raw = st.name.trim() || 'Jisan', a = C(st.base), b = C(st.text), sym = SYMBOLS[st.sym] ? st.sym : '';
+    // The symbol sits in the line like one more letter (about 1.4 letters wide), before or after the name.
+    const fitText = raw + (sym ? 'MM' : '');
+    const line = (size, ink, under) => {
+      if (!sym) return esc(raw);
+      const px = Math.round(size * .85), w = (size * .34 / px) * 24;
+      // The base under the symbol is the symbol grown outwards, like the stroke under the letters.
+      const id = `sdil${Math.random().toString(36).slice(2, 8)}`;
+      const art = under
+        ? symSVG(sym, a, a, px).replace('<svg ', '<svg overflow="visible" ').replace(/(<svg[^>]*>)([\s\S]*)<\/svg>$/, `$1<defs><filter id="${id}" filterUnits="userSpaceOnUse" x="-24" y="-24" width="72" height="72"><feMorphology operator="dilate" radius="${(w / 2).toFixed(2)}"/></filter></defs><g filter="url(#${id})">$2</g></svg>`)
+        : symSVG(sym, ink, a, px);
+      const s = `<span style="display:inline-flex;vertical-align:middle;margin:0 ${Math.round(size * .12)}px">${art}</span>`;
+      return st.symPos === 'start' ? s + esc(raw) : esc(raw) + s;
+    };
     let body;
     if (st.style === 'cut') {
-      const size = fit(raw, 230, f.wf, 60, 22);
+      const size = fit(fitText, 230, f.wf, 60, 22);
       body = `<div style="position:relative;z-index:2;margin-left:-10px;font-family:${f.family};font-weight:${f.weight};font-size:${size}px;line-height:1.15;white-space:nowrap">
-        <span style="display:block;color:${a};-webkit-text-stroke:${Math.round(size * .34)}px ${a};filter:${depth(a)};padding:0 6px">${esc(raw)}</span>
-        <span style="position:absolute;inset:0;color:${b};filter:${front(b)};padding:0 6px">${esc(raw)}</span></div>`;
+        <span style="display:block;color:${a};-webkit-text-stroke:${Math.round(size * .34)}px ${a};filter:${depth(a)};padding:0 6px">${line(size, a, true)}</span>
+        <span style="position:absolute;inset:0;color:${b};filter:${front(b)};padding:0 6px">${line(size, b)}</span></div>`;
     } else {
-      body = `<div style="position:relative;z-index:2;margin-left:-14px;background:${a};border-radius:16px;padding:8px 22px 8px 26px;filter:${depth(a)};font-family:${f.family};font-weight:${f.weight};font-size:${fit(raw, 210, f.wf, 48, 20)}px;color:${b};white-space:nowrap;line-height:1.15"><span style="filter:${front(b)}">${esc(raw)}</span></div>`;
+      const size = fit(fitText, 210, f.wf, 48, 20);
+      body = `<div style="position:relative;z-index:2;margin-left:-14px;background:${a};border-radius:16px;padding:8px 22px 8px 26px;filter:${depth(a)};font-family:${f.family};font-weight:${f.weight};font-size:${size}px;color:${b};white-space:nowrap;line-height:1.15"><span style="filter:${front(b)}">${line(size, b)}</span></div>`;
     }
     return `<div class="${st.view}" style="display:flex;align-items:center;margin-top:16px">${RING}
       <div style="position:relative;z-index:1;width:40px;height:40px;flex:none;margin-left:-26px;border-radius:50%;background:${a};filter:${depth(a)};display:flex;align-items:center;justify-content:center">${HOLE}</div>${body}</div>`;
   },
   onSet(st, key) { if (key === 'platform') st.link = ''; },
-  chips: (st) => ({ bl: `≈ ${Math.min(11, Math.max(5, st.name.length * .75 + 2.2)).toFixed(1)} cm wide`, br: st.nfc ? 'NFC chip inside' : '' }),
+  chips: (st) => ({ bl: `≈ ${Math.min(11, Math.max(5, (st.name.length + (SYMBOLS[st.sym] ? 1.4 : 0)) * .75 + 2.2)).toFixed(1)} cm wide`, br: st.nfc ? 'NFC chip inside' : '' }),
   options: (st) => `
     ${choice('style', st.style, [{ v: 'cut', label: 'Name cut', sub: 'Base follows letters' }, { v: 'plate', label: 'Name plate', sub: 'Letters on a bar' }], 'grid2', 'Style')}
     ${fontChoice(st.font, ALL_FONTS)}
+    <div><p class="group-title">Add a symbol · <span>${PRICES.nameSymbol ? tk(PRICES.nameSymbol) : 'Free'} · pick one</span></p>
+      <div class="symgrid"><button type="button" class="opt sym" data-set="sym" data-val="" aria-pressed="${!SYMBOLS[st.sym]}"><span style="height:26px;display:flex;align-items:center;font-size:13px;font-weight:600">None</span><small>No symbol</small></button>${Object.entries(SYMBOLS).map(([ch, y]) => `<button type="button" class="opt sym" data-set="sym" data-val="${ch}" aria-pressed="${st.sym === ch}" aria-label="${y.label} symbol">${symSVG(ch, '#E8202A', '#fff', 26)}<small>${y.label}</small></button>`).join('')}</div></div>
+    ${SYMBOLS[st.sym] ? choice('symPos', st.symPos, [{ v: 'start', label: 'Before the name' }, { v: 'end', label: 'After the name' }], 'grid2', 'Symbol position') : ''}
     ${swatches('base', st.base, 'Base')}
-    ${swatches('text', st.text, 'Letters')}
+    ${swatches('text', st.text, SYMBOLS[st.sym] ? 'Letters &amp; symbol' : 'Letters')}
     ${check('nfc', st.nfc, 'Add NFC chip', 'Phones tap it to open your Instagram, WhatsApp or link', '+' + tk(PRICES.nfc))}
     ${st.nfc ? nfcOptions(st) : ''}
     ${backOpt(st)}`,
-  lines: (st) => [['Name keychain', PRICES.name], ...(st.nfc ? [['NFC chip', PRICES.nfc]] : []), ...backLine(st)],
-  price: (st) => PRICES.name + (st.nfc ? PRICES.nfc : 0) + backPrice(st),
-  label: (st) => `Name keychain · ${st.name.trim()}`,
-  spec: (st) => `${st.style === 'cut' ? 'Name cut' : 'Name plate'} · ${F(st.font).label} font · ${N(st.base)} base · ${N(st.text)} letters${st.nfc ? ' · ' + nfcSpec(st) : ''}${backSpec(st)}`,
+  lines: (st) => [['Name keychain', PRICES.name], ...(SYMBOLS[st.sym] ? [[`${SYMBOLS[st.sym].label} symbol`, PRICES.nameSymbol]] : []), ...(st.nfc ? [['NFC chip', PRICES.nfc]] : []), ...backLine(st)],
+  price: (st) => PRICES.name + (SYMBOLS[st.sym] ? PRICES.nameSymbol : 0) + (st.nfc ? PRICES.nfc : 0) + backPrice(st),
+  label: (st) => `Name keychain · ${st.name.trim()}${SYMBOLS[st.sym] ? ' ' + st.sym : ''}`,
+  spec: (st) => `${st.style === 'cut' ? 'Name cut' : 'Name plate'} · ${F(st.font).label} font${SYMBOLS[st.sym] ? ` · ${SYMBOLS[st.sym].label} symbol ${st.symPos === 'start' ? 'before' : 'after'} the name` : ''} · ${N(st.base)} base · ${N(st.text)} letters${st.nfc ? ' · ' + nfcSpec(st) : ''}${backSpec(st)}`,
   check: (st) => !st.name.trim() ? 'Type a name.' : st.nfc && !st.link.trim() ? `Add the ${PLATFORMS[st.platform].field.toLowerCase()} for the NFC chip.` : backCheck(st),
   facts: [['Raised', 'letters'], ['2–3 days', 'printing'], ['COD', 'bKash · Nagad']],
 };
@@ -680,7 +697,7 @@ const doriee = {
 };
 
 // Drawing pieces shared with flat-design.js, so the JPG matches the preview.
-export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit };
+export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS };
 export const PRODUCTS = { clicker, name: nameKey, plate, doriee, book, bag, nfc };
 export const ORDER = ['clicker', 'name', 'plate', 'doriee', 'book', 'bag', 'nfc'];
 export { SHOP };
