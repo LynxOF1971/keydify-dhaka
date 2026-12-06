@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js?v=20261207-1';
-import { PRODUCTS, ORDER, UI, esc, tk, extrude } from './products.js?v=20261207-1';
+import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js?v=20261207-2';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261207-2';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -440,7 +440,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261207-1');
+    const { flatJPG } = await import('./flat-design.js?v=20261207-2');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, st.name.trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -577,10 +577,44 @@ function updateCount(input) {
   const c = input.closest('section, .stack, label')?.querySelector('[data-count]');
   if (c) c.textContent = `${glyphs(input.value)}/${input.dataset.max || input.maxLength}`;
 }
+// ── no emoji in the design text boxes ──────────────────────
+// Emoji can't be printed, so they're stopped as they're typed, picked from the emoji keyboard or
+// pasted. Customers add pictures with the symbol buttons instead. Clicky stores its symbol keys
+// in the name as characters, so the clean-up after typing keeps those.
+const SEGS = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const isEmoji = (g) => /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u.test(g);
+const hasEmoji = (t) => /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u.test(t);
+const noEmoji = (t, keepSymbols = false) => [...SEGS.segment(t)].map((s) => s.segment)
+  .filter((g) => !isEmoji(g) || (keepSymbols && KIT.SYMBOLS[g.replace(/️/g, '')])).join('');
+let emojiToastAt = 0;
+function emojiToast() {
+  if (performance.now() - emojiToastAt < 2500) return;
+  emojiToastAt = performance.now();
+  toast(['clicker', 'name'].includes(curPid()) ? "Emoji can't be printed. Use the symbol buttons instead." : "Emoji can't be printed on keychains.");
+}
+$app.addEventListener('beforeinput', (ev) => {
+  const el = ev.target;
+  if (!el.dataset?.bind) return;
+  const text = ev.data ?? ev.dataTransfer?.getData('text/plain') ?? '';
+  if (!hasEmoji(text) || !ev.cancelable) return; // what can't be stopped here is cleaned up on input
+  ev.preventDefault();
+  emojiToast();
+  const clean = noEmoji(text);
+  if (!clean) return;
+  el.setRangeText(clean, el.selectionStart, el.selectionEnd, 'end');
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
 $app.addEventListener('input', (ev) => {
   const el = ev.target;
   if (el.closest('#checkout')) { form[el.name] = el.value; store.set('ly-customer', form); return; }
   const key = el.dataset.bind; if (!key) return;
+  if (hasEmoji(el.value)) {
+    const clean = noEmoji(el.value, true);
+    if (clean !== el.value) {
+      const at = noEmoji(el.value.slice(0, el.selectionStart ?? el.value.length), true).length;
+      el.value = clean; el.setSelectionRange?.(at, at); emojiToast();
+    }
+  }
   if (undoField !== el) { rememberUndo(curPid()); undoField = el; }
   updateCount(el);
   if (key === 'homeName') {
