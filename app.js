@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js?v=20261206-1';
-import { PRODUCTS, ORDER, UI, esc, tk, extrude } from './products.js?v=20261206-1';
+import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js?v=20261206-2';
+import { PRODUCTS, ORDER, UI, esc, tk, extrude } from './products.js?v=20261206-2';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -68,6 +68,8 @@ const ICON = {
   check: '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
 };
 
+// products.js shows short messages through this (e.g. when no more symbols fit).
+UI.toast = (msg) => toast(msg);
 function toast(msg) {
   $toast.textContent = msg;
   $toast.classList.add('show');
@@ -438,7 +440,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261206-1');
+    const { flatJPG } = await import('./flat-design.js?v=20261206-2');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, st.name.trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -524,7 +526,7 @@ $app.addEventListener('click', (ev) => {
   const a = act.dataset.act, v = act.dataset.val;
   const st = route.name === 'product' || route.name === 'home' ? curState() : null;
   if (a === 'undo') { undoCustomization(curPid()); return; }
-  if (st && a === 'charm') rememberUndo(curPid());
+  if (st && (a === 'charm' || a.startsWith('nsym'))) rememberUndo(curPid());
   if (st && PRODUCTS[curPid()].act?.(st, a, v)) { undoField = null; refresh(true); return; }
   if (a === 'shop') { WANT_PRODUCTS = true; if (route.name === 'home') showProducts(); else location.hash = '#/'; return; }
   if (a === 'homeprod') { homePid = v; UI.pick = null; refreshHome(true); trackProductView(v); }

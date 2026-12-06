@@ -3,9 +3,9 @@
 // Loaded only when someone presses "Download JPG" on the order design page.
 import * as hb from './vendor/hb.js';
 import Clip from './vendor/clipper.js';
-import { KIT } from './products.js?v=20261206-1';
+import { KIT } from './products.js?v=20261206-2';
 
-const { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS } = KIT;
+const { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf } = KIT;
 
 // Print rules, in mm (0.4 mm nozzle).
 const HOLE_R = 2.25, TAB_R = 5;          // 4.5 mm hole with 2.75 mm of plastic around it
@@ -141,7 +141,8 @@ function symbol(ch, x, y, size) {
     const rx = +(attr(t, 'rx') || 0), X = +attr(t, 'x'), Y = +attr(t, 'y'), W = +attr(t, 'width'), H = +attr(t, 'height');
     return [{ closed: true, pts: flatten(`M${X + rx} ${Y}H${X + W - rx}A${rx} ${rx} 0 0 1 ${X + W} ${Y + rx}V${Y + H - rx}A${rx} ${rx} 0 0 1 ${X + W - rx} ${Y + H}H${X + rx}A${rx} ${rx} 0 0 1 ${X} ${Y + H - rx}V${Y + rx}A${rx} ${rx} 0 0 1 ${X + rx} ${Y}Z`)[0].pts }];
   }
-  return minus(union(ink), holes);
+  // Round off needle tips (like the lightning bolt's) so they print clean instead of as blobs.
+  return offset(offset(minus(union(ink), holes), -.3), .3);
 }
 
 // ── text → outlines. HarfBuzz joins Bangla letters (যুক্তাক্ষর) the same way the browser does. ──
@@ -203,18 +204,22 @@ const reversed = (paths, w) => paths.map((p) => p.map(({ X, Y }) => ({ X: Math.r
 // ── name keychain ──
 function nameAt(st, polys, s) {
   const f = F(st.font), raw = st.name.trim(), cut = st.style === 'cut';
-  const sym = SYMBOLS[st.sym] ? st.sym : '', fitText = raw + (sym ? 'MM' : '');
+  const syms = symsOf(st), fitText = raw + 'MM'.repeat(syms.start.length + syms.end.length);
   const size = (cut ? fit(fitText, 230, f.wf, 60, 22) : fit(fitText, 210, f.wf, 48, 20)) * s;
   let text = place(polys, size);
-  // Same placement as the preview: a box .85 em wide, .12 em from the name, centred on the line.
-  if (sym) { const S = size * .85, gap = size * .12, sx = st.symPos === 'start' ? -gap - S : polys.advance * size + gap; text = union(text, symbol(sym, sx, -.37 * size - S / 2, S)); }
+  // Same placement as the preview: each symbol is a box .85 em wide with .12 em either side, centred on the line.
+  const S = size * .85, gap = size * .12, y = -.37 * size - S / 2, art = [];
+  syms.start.slice().reverse().forEach((c, k) => art.push(...symbol(c, -gap - S - k * (S + 2 * gap), y, S)));
+  syms.end.forEach((c, k) => art.push(...symbol(c, polys.advance * size + gap + k * (S + 2 * gap), y, S)));
+  if (art.length) text = union(text, art);
   const b = bounds(text);
   let body, hx;
   if (cut) {
     const edge = Math.max(2, size * .17);
     // Grow, then close narrow notches so the outline has no weak slits. Inner gaps stay solid.
     body = union(outers(offset(offset(text, edge + 1.5), -1.5)));
-    if (body.length > 1) { // words with a space: join them through the backing
+    // Words with a space, or symbols held on by a thin neck: join everything through the backing.
+    if (body.length > 1 || outers(offset(offset(body, -1.5), 1.5)).length > 1) {
       const h = Math.max(5, b.h * .4);
       body = union(outers(union(body, box(b.x0, b.cy - h / 2, b.w, h, 1))));
     }
@@ -239,7 +244,7 @@ const finish = (body, [x, y]) => {
 async function nameDesign(st, width) {
   const polys = outline(st.name.trim(), await stack(st.font));
   const auto = !width;
-  width ||= Math.min(110, Math.max(50, (st.name.length + (SYMBOLS[st.sym] ? 1.4 : 0)) * 7.5 + 22)); // same estimate the shop page shows
+  width ||= Math.min(110, Math.max(50, (st.name.length + (symsOf(st).start.length + symsOf(st).end.length) * 1.8) * 7.5 + 22)); // same estimate the shop page shows
   const measure = (s) => { const d = nameAt(st, polys, s); return { ...d, w: bounds(union(d.body, circle(...d.hole, TAB_R))).w }; };
   let lo = .02, hi = 3;
   for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2, d = measure(m); if (d.w > width || (auto && d.letterH > MAX_LETTER_H)) hi = m; else lo = m; }

@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261206-1';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261206-2';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -176,6 +176,17 @@ const symSVG = (ch, f, b, size) => `<svg width="${size}" height="${size}" viewBo
 const GRAPHEMES = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('bn', { granularity: 'grapheme' }) : null;
 const letters = (t) => GRAPHEMES ? [...GRAPHEMES.segment(t)].map((g) => g.segment) : [...t];
 const HAS_BN = /[\u0980-\u09FF]/, HAS_EN = /[A-Za-z]/;
+// Symbols on a name keychain: up to NAME_SYMBOLS in all, each before or after the name.
+// Older orders saved one symbol as `sym` + `symPos`, so those are read too.
+const NAME_SYMBOLS = 4;
+export const symsOf = (st) => {
+  const ok = (l) => (Array.isArray(l) ? l : []).filter((c) => SYMBOLS[c]);
+  if (Array.isArray(st.symStart) || Array.isArray(st.symEnd)) return { start: ok(st.symStart), end: ok(st.symEnd) };
+  const one = SYMBOLS[st.sym] ? [st.sym] : [];
+  return st.symPos === 'start' ? { start: one, end: [] } : { start: [], end: one };
+};
+const symCount = (st) => { const s = symsOf(st); return s.start.length + s.end.length; };
+const symNames = (l) => l.map((c) => SYMBOLS[c].label).join(', ');
 const firstKey = (st) => st.lang === 'bn' ? PRICES.clickerFirstKeyBn : PRICES.clickerFirstKey;
 const keysOf = (st) => letters(st.name.replace(/\s+/g, '').toUpperCase()).slice(0, PRICES.clickerMaxKeys);
 
@@ -547,22 +558,21 @@ const nameKey = {
   h1: 'Your name, printed in layers', lede: 'Raised letters on a base that follows your name. Add an NFC chip if you like.',
   from: tk(PRICES.name),
   nameField: { label: 'Name on the keychain', max: 12, placeholder: 'Type a name' },
-  init: (name) => ({ name, style: 'cut', font: HAS_BN.test(name) ? 'baloo' : 'fredoka', base: 'sky', text: 'yellow', view: 'tilt', nfc: false, platform: 'ig', link: '', backOn: false, backText: '', sym: '', symPos: 'end' }),
+  init: (name) => ({ name, style: 'cut', font: HAS_BN.test(name) ? 'baloo' : 'fredoka', base: 'sky', text: 'yellow', view: 'tilt', nfc: false, platform: 'ig', link: '', backOn: false, backText: '', symStart: [], symEnd: [], symPos: 'end' }),
   back: (st) => backFace(st, C(st.text)),
   preview(st) {
-    const f = F(st.font), raw = st.name.trim() || 'Jisan', a = C(st.base), b = C(st.text), sym = SYMBOLS[st.sym] ? st.sym : '';
-    // The symbol sits in the line like one more letter (about 1.4 letters wide), before or after the name.
-    const fitText = raw + (sym ? 'MM' : '');
-    const line = (size, ink, under) => {
-      if (!sym) return esc(raw);
+    const f = F(st.font), raw = st.name.trim() || 'Jisan', a = C(st.base), b = C(st.text), syms = symsOf(st);
+    // Each symbol sits in the line like one more letter (about 1.8 letters wide), before or after the name.
+    const fitText = raw + 'MM'.repeat(syms.start.length + syms.end.length);
+    const line = (size, ink, under) => syms.start.map((c) => one(c, size, ink, under)).join('') + esc(raw) + syms.end.map((c) => one(c, size, ink, under)).join('');
+    const one = (sym, size, ink, under) => {
       const px = Math.round(size * .85), w = (size * .34 / px) * 24;
       // The base under the symbol is the symbol grown outwards, like the stroke under the letters.
       const id = `sdil${Math.random().toString(36).slice(2, 8)}`;
       const art = under
         ? symSVG(sym, a, a, px).replace('<svg ', '<svg overflow="visible" ').replace(/(<svg[^>]*>)([\s\S]*)<\/svg>$/, `$1<defs><filter id="${id}" filterUnits="userSpaceOnUse" x="-24" y="-24" width="72" height="72"><feMorphology operator="dilate" radius="${(w / 2).toFixed(2)}"/></filter></defs><g filter="url(#${id})">$2</g></svg>`)
         : symSVG(sym, ink, a, px);
-      const s = `<span style="display:inline-flex;vertical-align:middle;margin:0 ${Math.round(size * .12)}px">${art}</span>`;
-      return st.symPos === 'start' ? s + esc(raw) : esc(raw) + s;
+      return `<span style="display:inline-flex;vertical-align:middle;margin:0 ${Math.round(size * .12)}px">${art}</span>`;
     };
     let body;
     if (st.style === 'cut') {
@@ -578,22 +588,36 @@ const nameKey = {
       <div style="position:relative;z-index:1;width:40px;height:40px;flex:none;margin-left:-26px;border-radius:50%;background:${a};filter:${depth(a)};display:flex;align-items:center;justify-content:center">${HOLE}</div>${body}</div>`;
   },
   onSet(st, key) { if (key === 'platform') st.link = ''; },
-  chips: (st) => ({ bl: `≈ ${Math.min(11, Math.max(5, (st.name.length + (SYMBOLS[st.sym] ? 1.4 : 0)) * .75 + 2.2)).toFixed(1)} cm wide`, br: st.nfc ? 'NFC chip inside' : '' }),
+  // Symbol buttons: add to the chosen side, remove one, or clear them all.
+  act(st, a, v) {
+    if (!['nsym', 'nsymdel', 'nsymclear'].includes(a)) return false;
+    const s = symsOf(st);
+    if (a === 'nsym') {
+      if (s.start.length + s.end.length >= NAME_SYMBOLS) { UI.toast?.(`Up to ${NAME_SYMBOLS} symbols fit on a name keychain`); return false; }
+      s[st.symPos === 'start' ? 'start' : 'end'].push(v);
+    } else if (a === 'nsymdel') { const [side, k] = v.split(':'); s[side].splice(Number(k), 1); }
+    else { s.start = []; s.end = []; }
+    st.symStart = s.start; st.symEnd = s.end; delete st.sym;
+    return true;
+  },
+  chips: (st) => ({ bl: `≈ ${Math.min(11, Math.max(5, (st.name.length + symCount(st) * 1.8) * .75 + 2.2)).toFixed(1)} cm wide`, br: st.nfc ? 'NFC chip inside' : '' }),
   options: (st) => `
     ${choice('style', st.style, [{ v: 'cut', label: 'Name cut', sub: 'Base follows letters' }, { v: 'plate', label: 'Name plate', sub: 'Letters on a bar' }], 'grid2', 'Style')}
     ${fontChoice(st.font, ALL_FONTS)}
-    <div><p class="group-title">Add a symbol · <span>${PRICES.nameSymbol ? tk(PRICES.nameSymbol) : 'Free'} · pick one</span></p>
-      <div class="symgrid"><button type="button" class="opt sym" data-set="sym" data-val="" aria-pressed="${!SYMBOLS[st.sym]}"><span style="height:26px;display:flex;align-items:center;font-size:13px;font-weight:600">None</span><small>No symbol</small></button>${Object.entries(SYMBOLS).map(([ch, y]) => `<button type="button" class="opt sym" data-set="sym" data-val="${ch}" aria-pressed="${st.sym === ch}" aria-label="${y.label} symbol">${symSVG(ch, '#E8202A', '#fff', 26)}<small>${y.label}</small></button>`).join('')}</div></div>
-    ${SYMBOLS[st.sym] ? choice('symPos', st.symPos, [{ v: 'start', label: 'Before the name' }, { v: 'end', label: 'After the name' }], 'grid2', 'Symbol position') : ''}
+    <div><p class="group-title">Add symbols · <span>${PRICES.nameSymbol ? tk(PRICES.nameSymbol) + ' each' : 'Free'} · up to ${NAME_SYMBOLS}</span></p>
+      ${choice('symPos', st.symPos === 'start' ? 'start' : 'end', [{ v: 'start', label: 'Before the name' }, { v: 'end', label: 'After the name' }], 'grid2')}
+      <div class="symgrid" style="margin-top:8px">${Object.entries(SYMBOLS).map(([ch, y]) => `<button type="button" class="opt sym" data-act="nsym" data-val="${ch}" aria-label="Add ${y.label} ${st.symPos === 'start' ? 'before' : 'after'} the name">${symSVG(ch, '#E8202A', '#fff', 26)}<small>${y.label}</small></button>`).join('')}</div>
+      ${symCount(st) ? `<div class="symchosen">${['start', 'end'].map((side) => symsOf(st)[side].length ? `<span class="small muted">${side === 'start' ? 'Before' : 'After'}</span>${symsOf(st)[side].map((c, k) => `<button type="button" class="symchip" data-act="nsymdel" data-val="${side}:${k}" aria-label="Remove ${SYMBOLS[c].label}">${symSVG(c, '#E8202A', '#fff', 20)}<span aria-hidden="true">×</span></button>`).join('')}` : '').join('')}<button type="button" class="symclear" data-act="nsymclear">Clear all</button></div>` : ''}
+    </div>
     ${swatches('base', st.base, 'Base')}
-    ${swatches('text', st.text, SYMBOLS[st.sym] ? 'Letters &amp; symbol' : 'Letters')}
+    ${swatches('text', st.text, symCount(st) ? 'Letters &amp; symbols' : 'Letters')}
     ${check('nfc', st.nfc, 'Add NFC chip', 'Phones tap it to open your Instagram, WhatsApp or link', '+' + tk(PRICES.nfc))}
     ${st.nfc ? nfcOptions(st) : ''}
     ${backOpt(st)}`,
-  lines: (st) => [['Name keychain', PRICES.name], ...(SYMBOLS[st.sym] ? [[`${SYMBOLS[st.sym].label} symbol`, PRICES.nameSymbol]] : []), ...(st.nfc ? [['NFC chip', PRICES.nfc]] : []), ...backLine(st)],
-  price: (st) => PRICES.name + (SYMBOLS[st.sym] ? PRICES.nameSymbol : 0) + (st.nfc ? PRICES.nfc : 0) + backPrice(st),
-  label: (st) => `Name keychain · ${st.name.trim()}${SYMBOLS[st.sym] ? ' ' + st.sym : ''}`,
-  spec: (st) => `${st.style === 'cut' ? 'Name cut' : 'Name plate'} · ${F(st.font).label} font${SYMBOLS[st.sym] ? ` · ${SYMBOLS[st.sym].label} symbol ${st.symPos === 'start' ? 'before' : 'after'} the name` : ''} · ${N(st.base)} base · ${N(st.text)} letters${st.nfc ? ' · ' + nfcSpec(st) : ''}${backSpec(st)}`,
+  lines: (st) => [['Name keychain', PRICES.name], ...(symCount(st) ? [[symCount(st) === 1 ? `${symNames([...symsOf(st).start, ...symsOf(st).end])} symbol` : `${symCount(st)} symbols`, symCount(st) * PRICES.nameSymbol]] : []), ...(st.nfc ? [['NFC chip', PRICES.nfc]] : []), ...backLine(st)],
+  price: (st) => PRICES.name + symCount(st) * PRICES.nameSymbol + (st.nfc ? PRICES.nfc : 0) + backPrice(st),
+  label: (st) => { const s = symsOf(st); return `Name keychain · ${[s.start.join(''), st.name.trim(), s.end.join('')].filter(Boolean).join(' ')}`; },
+  spec: (st) => `${st.style === 'cut' ? 'Name cut' : 'Name plate'} · ${F(st.font).label} font${symsOf(st).start.length ? ` · before the name: ${symNames(symsOf(st).start)}` : ''}${symsOf(st).end.length ? ` · after the name: ${symNames(symsOf(st).end)}` : ''} · ${N(st.base)} base · ${N(st.text)} letters${st.nfc ? ' · ' + nfcSpec(st) : ''}${backSpec(st)}`,
   check: (st) => !st.name.trim() ? 'Type a name.' : st.nfc && !st.link.trim() ? `Add the ${PLATFORMS[st.platform].field.toLowerCase()} for the NFC chip.` : backCheck(st),
   facts: [['Raised', 'letters'], ['2–3 days', 'printing'], ['COD', 'bKash · Nagad']],
 };
@@ -697,7 +721,7 @@ const doriee = {
 };
 
 // Drawing pieces shared with flat-design.js, so the JPG matches the preview.
-export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS };
+export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf };
 export const PRODUCTS = { clicker, name: nameKey, plate, doriee, book, bag, nfc };
 export const ORDER = ['clicker', 'name', 'plate', 'doriee', 'book', 'bag', 'nfc'];
 export { SHOP };

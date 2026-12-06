@@ -398,3 +398,8 @@ input.need { border-color: #C0261D !important; box-shadow: 0 0 0 4px rgba(192, 3
 /* Flat print picture on the order design page */
 .jpg-card { gap: 12px; }
 .jpg-card img { display: block; width: 100%; max-height: 260px; object-fit: contain; background: #fff; border-radius: 12px; padding: 12px; }
+
+/* Name keychain: symbols already added */
+.symchosen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.symchip { display: inline-flex; align-items: center; gap: 2px; padding: 4px 8px 4px 6px; border-radius: 999px; border: 1.5px solid #D9D8D2; background: var(--surface); font-weight: 700; line-height: 1; }
+.symclear { margin-left: auto; background: none; border: 0; padding: 6px 2px; font-size: 13px; font-weight: 600; text-decoration: underline; color: inherit; cursor: pointer; }
