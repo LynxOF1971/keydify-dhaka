@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261206-3';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261207-1';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -614,7 +614,7 @@ const nameKey = {
     ${check('nfc', st.nfc, 'Add NFC chip', 'Phones tap it to open your Instagram, WhatsApp or link', '+' + tk(PRICES.nfc))}
     ${st.nfc ? nfcOptions(st) : ''}
     ${backOpt(st)}`,
-  lines: (st) => [['Name keychain', PRICES.name], ...(symCount(st) ? [[symCount(st) === 1 ? `${symNames([...symsOf(st).start, ...symsOf(st).end])} symbol` : `${symCount(st)} symbols`, symCount(st) * PRICES.nameSymbol]] : []), ...(st.nfc ? [['NFC chip', PRICES.nfc]] : []), ...backLine(st)],
+  lines: (st) => [['Name keychain', PRICES.name], ...(symCount(st) ? [[symCount(st) === 1 ? `${symNames([...symsOf(st).start, ...symsOf(st).end])} symbol` : `${symCount(st)} symbols${PRICES.nameSymbol ? ` × ${tk(PRICES.nameSymbol)}` : ''}`, symCount(st) * PRICES.nameSymbol]] : []), ...(st.nfc ? [['NFC chip', PRICES.nfc]] : []), ...backLine(st)],
   price: (st) => PRICES.name + symCount(st) * PRICES.nameSymbol + (st.nfc ? PRICES.nfc : 0) + backPrice(st),
   label: (st) => { const s = symsOf(st); return `Name keychain · ${[s.start.join(''), st.name.trim(), s.end.join('')].filter(Boolean).join(' ')}`; },
   spec: (st) => `${st.style === 'cut' ? 'Name cut' : 'Name plate'} · ${F(st.font).label} font${symsOf(st).start.length ? ` · before the name: ${symNames(symsOf(st).start)}` : ''}${symsOf(st).end.length ? ` · after the name: ${symNames(symsOf(st).end)}` : ''} · ${N(st.base)} base · ${N(st.text)} letters${st.nfc ? ' · ' + nfcSpec(st) : ''}${backSpec(st)}`,
