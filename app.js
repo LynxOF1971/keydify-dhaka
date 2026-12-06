@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261208-2';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261208-2';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261208-3';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261208-3';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -478,26 +478,27 @@ function renderView(code) {
       return `<section class="stack" style="gap:8px;margin-top:18px">
         <div class="stage ${p.stageClass || ''}" inert><span class="chip live">${n + 1} · ${esc(p.title)}</span>${p.preview(st)}</div>
         <div class="card tight" style="margin-top:0"><p style="margin:0;font-weight:600">${esc(p.label(st))} × ${i.q || 1}</p><p class="small muted" style="margin:0">${esc(p.spec(st))}</p></div>
-        ${JPG_ITEMS.includes(i.p) ? jpgCard(n, st) : ''}
+        ${JPG_ITEMS.includes(i.p) ? jpgCard(n, st, i.p) : ''}
       </section>`;
     }).join('')}
     <div style="height:24px"></div>`;
   $app.querySelectorAll('[data-jpg]').forEach((b) => b.addEventListener('click', () => saveJPG(b, items[+b.dataset.n], data.id)));
 }
-// Flat print picture for name and NFC keychains (see flat-design.js).
-const JPG_ITEMS = ['name', 'nfc'];
-const jpgCard = (n, st) => `<div class="card jpg-card" style="margin-top:0">
+// Flat print picture for name, NFC, number plate and backpack keychains (see flat-design.js).
+const JPG_ITEMS = ['name', 'nfc', 'plate', 'bag'];
+const hasBack = (pid, st) => pid === 'plate' ? st.back && (st.phone || '').trim() : st.backOn && (st.backText || '').trim();
+const jpgCard = (n, st, pid) => `<div class="card jpg-card" style="margin-top:0">
     <button type="button" class="cta" data-jpg="front" data-n="${n}">Download JPG</button>
-    ${st.backOn && (st.backText || '').trim() ? `<button type="button" class="opt" data-jpg="back" data-n="${n}">Download back JPG</button>` : ''}
+    ${hasBack(pid, st) ? `<button type="button" class="opt" data-jpg="back" data-n="${n}">Download back JPG</button>` : ''}
     <div data-jpg-out role="status"></div></div>`;
 async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261208-2');
+    const { flatJPG } = await import('./flat-design.js?v=20261208-3');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
-    const file = [orderId, item.p, st.name.trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
+    const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
     const a = Object.assign(document.createElement('a'), { href: url, download: file });
     document.body.append(a); a.click(); a.remove();
     out.innerHTML = `<img src="${url}" alt="${esc(`Flat print design, ${side}`)}">

@@ -1,9 +1,9 @@
-// Turns a name or NFC keychain order into a flat, top-down picture of the print: solid filament
+// Turns a name, NFC, number plate or backpack keychain order into a flat, top-down picture of the print: solid filament
 // colours, one backing, one ring hole, no shading. Shapes are worked out in real millimetres.
 // Loaded only when someone presses "Download JPG" on the order design page.
 import * as hb from './vendor/hb.js';
 import Clip from './vendor/clipper.js';
-import { KIT } from './products.js?v=20261208-2';
+import { KIT } from './products.js?v=20261208-3';
 
 const { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf } = KIT;
 
@@ -12,6 +12,7 @@ const HOLE_R = 2.25, TAB_R = 5;          // 4.5 mm hole with 2.75 mm of plastic 
 const MIN_LINE = 1;                      // thinnest line we aim for
 const MAX_LETTER_H = 22;                 // keeps very short names from getting huge
 const NFC_TAG_W = 85, NFC_SHAPE_SCALE = .3; // default sizes of the NFC keychains
+const PLATE_W = 80, BAG_W = 60;          // "≈ 8 × 3.5 cm" and "≈ 6 × 7 cm" on the shop page
 
 // ── polygons (Clipper works in whole numbers, so 1 mm = 10000) ──
 const K = 10000, { ClipType: CT, PolyFillType: PF, JoinType: JT, EndType: ET, PolyType: PT } = Clip;
@@ -146,7 +147,7 @@ function symbol(ch, x, y, size) {
 }
 
 // ── text → outlines. HarfBuzz joins Bangla letters (যুক্তাক্ষর) the same way the browser does. ──
-const FILES = { fredoka: 'fredoka.ttf', rainbow: 'rainbow.otf', bartex: 'bartex.ttf', rapunled: 'rapunled.otf', vampire: 'vampire-wars.otf', lobster: 'lobster.ttf', minecrafter: 'minecrafter.ttf', junigarden: 'junigarden-swash.otf', baloo: 'baloo-da-2.ttf', abusayed: 'abu-sayed.ttf' };
+const FILES = { bungee: 'bungee.ttf', hind: 'hind-siliguri-bold.ttf', fredoka: 'fredoka.ttf', rainbow: 'rainbow.otf', bartex: 'bartex.ttf', rapunled: 'rapunled.otf', vampire: 'vampire-wars.otf', lobster: 'lobster.ttf', minecrafter: 'minecrafter.ttf', junigarden: 'junigarden-swash.otf', baloo: 'baloo-da-2.ttf', abusayed: 'abu-sayed.ttf' };
 const read = async (file) => {
   const url = new URL(`./fonts/${file}`, import.meta.url);
   if (url.protocol === 'file:') return new Uint8Array(await (await import('node:fs/promises')).readFile(url)).buffer;
@@ -165,9 +166,10 @@ async function stack(id) {
   if (!FILES[id]) id = 'fredoka';
   return Promise.all([loadFont(id, id === 'fredoka' ? 700 : id === 'baloo' ? 800 : 0), loadFont('baloo', id === 'baloo' ? 800 : 700), loadFont('fredoka', 700)]);
 }
+const bnDigits = (t) => t.replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
 const SEG = new Intl.Segmenter('bn', { granularity: 'grapheme' });
-// Outline of one line at font size 1, baseline at y = 0.
-function outline(text, fonts) {
+// Outline of one line at font size 1, baseline at y = 0. `track` is CSS letter-spacing in em.
+function outline(text, fonts, track = 0) {
   const runs = [];
   for (const { segment } of SEG.segment(text)) {
     const f = fonts.find((q) => [...segment].every((ch) => /[‌‍︎️]/.test(ch) || q.has.has(ch.codePointAt(0))));
@@ -179,11 +181,14 @@ function outline(text, fonts) {
   for (const { f, t } of runs) {
     const buf = new hb.Buffer();
     buf.addText(t); buf.guessSegmentProperties(); hb.shape(f.font, buf);
-    for (const g of buf.getGlyphInfosAndPositions()) {
+    const gs = buf.getGlyphInfosAndPositions();
+    gs.forEach((g, i) => {
       const gx = pen + g.xOffset / f.upem, gy = g.yOffset / f.upem;
       for (const s of flatten(f.font.glyphToPath(g.codepoint), 12)) polys.push(s.pts.map(([x, y]) => [gx + x / f.upem, -(gy + y / f.upem)]));
       pen += g.xAdvance / f.upem;
-    }
+      // Letter-spacing goes after each whole letter, not inside a Bangla conjunct.
+      if (track && gs[i + 1]?.cluster !== g.cluster) pen += track;
+    });
   }
   polys.advance = pen;
   return polys;
@@ -286,6 +291,48 @@ async function nfcDesign(st, width) {
   return { base: minus(body, circle(hc, hc, HOLE_R)), body, s, baseColor: st.tag, backInk: st.ink, layers: [{ id: 'letters-and-icon', color: st.ink, paths: art }] };
 }
 
+// ── number plate. The ring tab sits outside the plate, like the NFC tag, so the hole never cuts the border. ──
+async function plateDesign(st, width, back) {
+  const bn = st.lang === 'bn', s = (width || PLATE_W) / 230, px = (v) => v * s, W = px(230), H = px(104);
+  const fonts = await stack(bn ? 'hind' : 'bungee');
+  const body = box(0, 0, W, H, px(12));
+  const border = minus(box(px(5), px(5), W - px(10), H - px(10), px(7)), box(px(8), px(8), W - px(16), H - px(16), px(4)));
+  const line = (t, size, ls) => { let p = place(outline(t, fonts, ls), size); const b = bounds(p); return b.w > W - px(50) ? place(outline(t, fonts, ls), size * (W - px(50)) / b.w) : p; };
+  let text;
+  if (back) {
+    const raw = st.phone.trim(), ph = bn ? bnDigits(raw) : raw;
+    text = sturdy(centre(line(ph, px(fit(ph, 180, bn ? .55 : .74, 30, 12)), .02), W / 2, H / 2));
+  } else {
+    const raw = st.main.trim(), main = bn ? bnDigits(raw) : raw.toUpperCase(), size = px(fit(main, 180, bn ? .55 : .78, 36, 14));
+    // Bangla at the city line's small size would clog when thickened, so it's drawn a little bigger and left as is.
+    const ts = px(bn ? 16 : 13), top = line(st.top.trim(), ts, .03), big = sturdy(line(main, size, .02));
+    const ht = st.top.trim() ? bounds(top).h : 0, hb2 = bounds(big).h, gap = ht ? px(2) + .165 * (ts + size) : 0, y0 = H / 2 - (ht + gap + hb2) / 2;
+    text = union(ht ? centre(bn ? top : sturdy(top), W / 2, y0 + ht / 2) : [], centre(big, W / 2, y0 + ht + gap + hb2 / 2));
+  }
+  // The back is drawn as seen from behind, so its tab is on the right.
+  return { base: finish(body, [back ? W + 2 : -2, H / 2]), body, s, baseColor: st.plate, layers: [{ id: 'border-and-letters', color: st.ink, paths: union(border, text) }] };
+}
+
+// ── backpack keyring. Its handle is the ring hole. Measured from the shop preview (px). ──
+async function bagDesign(st, width) {
+  const s = (width || BAG_W) / 218, px = (v) => v * s; // 218 px = body plus the side straps
+  const R = (x, y, w, h, r = 0) => box(px(x + 16), px(y + 30), px(w), px(h), px(r));
+  const topRound = (x, y, w, h, r) => within(R(x, y, w, h + r, r), R(x, y, w, h)); // rounded top, square bottom
+  const arch = (x, y, w, h, r, t) => minus(topRound(x, y, w, h, r), topRound(x + t, y + t, w - 2 * t, h - t + 1, Math.max(0, r - t)));
+  const body = union(R(0, 0, 186, 206, 48), R(0, 100, 186, 106, 24));
+  const straps = union(R(-16, 114, 30, 78, 12), R(172, 114, 30, 78, 12));
+  const handleOut = topRound(63, -30, 60, 44, 30), opening = minus(topRound(73, -20, 40, 34, 20), body);
+  const pocket = minus(R(26, 106, 134, 82, 10), union(arch(40, 120, 106, 14, 12, 4), R(48, 128, 6, 14, 3)));
+  const ink = union(minus(union(straps, minus(handleOut, topRound(73, -20, 40, 34, 20))), body), arch(50, 14, 86, 28, 28, 7), pocket);
+  const f = F(st.font), raw = st.name.trim(), line = st.font === 'fredoka' ? raw.toUpperCase() : raw;
+  let size = px(fit(line, 160, f.wf, 40, 14)), polys = outline(line, await stack(st.font)), b = bounds(place(polys, size));
+  if (b.w > px(160)) size *= px(160) / b.w;
+  const text = sturdy(centre(place(polys, size), px(93 + 16), px(50 + 30) + size * .52));
+  const base = minus(union(outers(union(body, straps, handleOut))), opening);
+  const letter = st.letter === 'white' ? 'white' : st.pocket;
+  return { base, body, s, baseColor: st.body, edge: [st.body, st.pocket], backInk: letter, layers: [{ id: 'pocket-and-straps', color: st.pocket, paths: ink }, { id: 'name', color: letter, paths: text }] };
+}
+
 // ── writing on the back, seen from behind (so the outline is mirrored and the text reads normally) ──
 async function backLayer(st, d) {
   const t = st.backText.trim(), fonts = await stack('fredoka'), words = t.split(/\s+/);
@@ -313,19 +360,26 @@ function write(d, title) {
   const all = [{ id: 'base', color: d.baseColor, paths: d.base }, ...d.layers];
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">\n<title>${esc(title)}</title>\n${all.map((l) => `<g id="${l.id}_${N(l.color).toLowerCase().replace(/\s+/g, '-')}"><path fill="${C(l.color)}" fill-rule="evenodd" d="${path(l.paths)}"/></g>`).join('\n')}\n</svg>\n`,
-    w: b.w, h: b.h, colors: [...new Set(all.map((l) => N(l.color)))], pieces: outers(d.base).length, thin: d.layers.some((l) => thin(l.paths).length),
+    edge: d.edge || [d.baseColor], w: b.w, h: b.h, colors: [...new Set(all.map((l) => N(l.color)))], pieces: outers(d.base).length, thin: d.layers.some((l) => thin(l.paths).length),
   };
 }
 
 // width: total width in mm, or empty for the default size. side: 'front' or 'back'.
+const DESIGNS = { name: nameDesign, nfc: nfcDesign, bag: bagDesign };
 export async function flatSVG(pid, st, { width = 0, side = 'front' } = {}) {
-  if (!st.name?.trim()) throw new Error('This design has no name on it.');
-  const d = await (pid === 'nfc' ? nfcDesign : nameDesign)(st, width);
-  return write(side === 'back' ? await backLayer(st, d) : d, `${st.name.trim()} · ${side}`);
+  const title = String((pid === 'plate' ? st.main : st.name) || '').trim();
+  if (!title) throw new Error(pid === 'plate' ? 'This plate has no number on it.' : 'This design has no name on it.');
+  if (pid === 'plate') {
+    if (side === 'back' && !(st.back && st.phone?.trim())) throw new Error('This plate has nothing on the back.');
+    return write(await plateDesign(st, width, side === 'back'), `${title} · ${side}`);
+  }
+  if (!DESIGNS[pid]) throw new Error('There is no flat picture for this product.');
+  const d = await DESIGNS[pid](st, width);
+  return write(side === 'back' ? await backLayer(st, d) : d, `${title} · ${side}`);
 }
 
-// The same design as a JPG: centred with clear margins on plain white. A white or bone keychain
-// would vanish on white, so those two get a light gray background.
+// The same design as a JPG: centred with clear margins on plain white. A white or bone outline
+// (the base, or a backpack's straps and handle) would vanish on white, so those get a light gray background.
 const LONG_SIDE = 3000, MARGIN = .08;
 export async function flatJPG(pid, st, side = 'front') {
   const r = await flatSVG(pid, st, { side });
@@ -337,7 +391,7 @@ export async function flatJPG(pid, st, side = 'front') {
     img.src = url;
     await img.decode();
     const c = Object.assign(document.createElement('canvas'), { width: W + 2 * m, height: H + 2 * m }), g = c.getContext('2d');
-    g.fillStyle = ['white', 'bone'].includes(pid === 'nfc' ? st.tag : st.base) ? '#D9D9D9' : '#FFFFFF';
+    g.fillStyle = r.edge.some((c) => ['white', 'bone'].includes(c)) ? '#D9D9D9' : '#FFFFFF';
     g.fillRect(0, 0, c.width, c.height);
     g.drawImage(img, m, m, W, H);
     const blob = await new Promise((done) => c.toBlob(done, 'image/jpeg', 1));
