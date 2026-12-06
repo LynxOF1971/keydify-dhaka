@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, REAL_PHOTOS } from './config.js?v=20261207-2';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261207-2';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261208-1';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261208-1';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -266,8 +266,17 @@ const totals = () => {
   const need = freeFrom(form.area);
   const free = need > 0 && sub >= need;
   const fee = count === 0 || free ? 0 : form.area === 'dhaka' ? DELIVERY.dhaka : DELIVERY.outside;
-  return { count, sub, free, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: sub + fee };
+  const cardFrom = MEMBERSHIP?.cardFrom || 0;
+  const member = cardFrom > 0 && sub >= cardFrom;
+  return { count, sub, free, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: sub + fee,
+    member, cardFrom, cardShort: cardFrom > 0 ? Math.max(0, cardFrom - sub) : 0 };
 };
+const MEMBER_CARD = 'Membership invitation card';
+const memberCardHTML = () => `<article class="item member-item">
+  <div class="thumb member-thumb" aria-hidden="true"><div class="member-card"><span>KEYDIFY</span><b>MEMBER</b><i>Invitation</i></div></div>
+  <div class="meta"><p style="font-weight:600">🎁 ${MEMBER_CARD}</p><p class="spec">Free gift with orders of ${tk(MEMBERSHIP.cardFrom)} or more</p>
+    <div class="row" style="align-items:center;margin-top:6px"><span class="muted small">1 card</span><b>Free</b></div></div>
+</article>`;
 // Payload for the design link: every item's settings, so the shop can open the exact preview.
 const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
@@ -305,6 +314,7 @@ function renderBag() {
           </div>
         <button type="button" class="remove" data-act="remove" data-val="${i.uid}" aria-label="Remove ${esc(i.label)} from bag"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
       </article>`).join('')}
+      <div id="membercard"></div>
       <button type="button" class="add-more" data-act="shop">${ICON_PLUS} Add another product</button>
       <div id="freenote"></div>
     </section>
@@ -327,11 +337,17 @@ function renderBag() {
 function refreshTotals() {
   const t = totals();
   const where = form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka';
+  const both = !t.free && !t.member && t.need && t.cardShort > 0 && t.short === t.cardShort;
   document.getElementById('freenote').innerHTML = t.free
     ? `<p class="note" style="margin:0">🎉 Free delivery ${where}.</p>`
-    : t.need ? `<a class="note" href="#/" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px"><span>Add <b>${tk(t.short)}</b> more for free delivery ${where}</span><b style="white-space:nowrap">+ Add</b></a>` : '';
+    : t.need ? `<a class="note" href="#/" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px"><span>Add <b>${tk(t.short)}</b> more for free delivery ${where}${both ? ' and a free membership invitation card 🎁' : ''}</span><b style="white-space:nowrap">+ Add</b></a>` : '';
+  document.getElementById('membercard').innerHTML = t.member ? memberCardHTML() : '';
+  if (!t.member && t.cardShort > 0 && !both) {
+    document.getElementById('freenote').insertAdjacentHTML('beforeend', `<a class="note" href="#/" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px;margin-top:8px"><span>Add <b>${tk(t.cardShort)}</b> more to get a free membership invitation card 🎁</span><b style="white-space:nowrap">+ Add</b></a>`);
+  }
   document.getElementById('totals').innerHTML = `
     <div class="row"><span class="muted">Items (${t.count})</span><span>${tk(t.sub)}</span></div>
+    ${t.member ? `<div class="row"><span class="muted">🎁 ${MEMBER_CARD}</span><span>Free</span></div>` : ''}
     <div class="row"><span class="muted">Delivery · ${form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'}</span><span>${t.free ? 'Free' : tk(t.fee)}</span></div>
     <div class="row total"><span>Total</span><span>${tk(t.total)}</span></div>`;
   document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">Total</p><p class="amount">${tk(t.total)}</p></div>
@@ -364,6 +380,7 @@ function placeOrder() {
   const lines = [
     `New order ${id}`, '',
     ...cart.map((i, n) => `${n + 1}) ${i.label}\n   ${i.spec}\n   ${i.qty} × ${tk(i.unit)} = ${tk(i.unit * i.qty)}`),
+    ...(t.member ? ['', `🎁 FREE GIFT: This customer also gets a ${MEMBER_CARD} (order is ${tk(t.cardFrom)} or more).`] : []),
     '', `Items: ${tk(t.sub)}`, `Delivery (${form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka'}): ${t.free ? 'Free' : tk(t.fee)}`, `Total: ${tk(t.total)}`, '',
     `Name: ${form.name.trim()}`, `Phone: ${form.phone.trim()}`, `Address: ${form.address.trim()}`,
     ...(form.note.trim() ? [`Note: ${form.note.trim()}`] : []),
@@ -374,7 +391,7 @@ function placeOrder() {
   logToSheet({
     id, name: form.name.trim(), phone: form.phone.trim(), address: form.address.trim(),
     area: form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka',
-    items: cart.map((i) => `${i.qty} × ${i.label}`).join('\n'),
+    items: [...cart.map((i) => `${i.qty} × ${i.label}`), ...(t.member ? [`1 × ${MEMBER_CARD} (free gift)`] : [])].join('\n'),
     details: cart.map((i) => `${i.label}: ${i.spec}`).join('\n'),
     sub: t.sub, delivery: t.free ? 0 : t.fee, total: t.total, photos, note: form.note.trim(), link: designLink(id),
   });
@@ -440,7 +457,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261207-2');
+    const { flatJPG } = await import('./flat-design.js?v=20261208-1');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, st.name.trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';

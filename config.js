@@ -28,6 +28,12 @@ export const DELIVERY = {
   freeOutsideFrom: 900, // outside Dhaka: free from ৳900
 };
 
+// Free membership invitation card, added to every order whose items total
+// (before delivery) is this amount or more. 0 turns it off.
+export const MEMBERSHIP = {
+  cardFrom: 600,
+};
+
 // Prices in taka.
 export const PRICES = {
   clickerFirstKey: 150, // English letters

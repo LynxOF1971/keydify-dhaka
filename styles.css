@@ -403,3 +403,12 @@ input.need { border-color: #C0261D !important; box-shadow: 0 0 0 4px rgba(192, 3
 .symchosen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .symchip { display: inline-flex; align-items: center; gap: 2px; padding: 4px 8px 4px 6px; border-radius: 999px; border: 1.5px solid #D9D8D2; background: var(--surface); font-weight: 700; line-height: 1; }
 .symclear { margin-left: auto; background: none; border: 0; padding: 6px 2px; font-size: 13px; font-weight: 600; text-decoration: underline; color: inherit; cursor: pointer; }
+
+/* Free membership invitation card in the bag */
+.member-item { border: 1.5px dashed #D9B44A; background: #FFFBEF; }
+.member-thumb { background: #1B1B1F; }
+.member-card { width: 84px; height: 54px; border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(135deg, #F7D774, #C9962B 60%, #F2D27A); color: #3A2A05; box-shadow: 0 3px 8px rgba(0,0,0,.35); font-family: inherit; }
+.member-card span { font-size: 7px; font-weight: 800; letter-spacing: .12em; }
+.member-card b { font-size: 12px; font-weight: 900; letter-spacing: .06em; line-height: 1; }
+.member-card i { font-size: 7px; font-style: normal; opacity: .8; }
