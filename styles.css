@@ -412,3 +412,5 @@ input.need { border-color: #C0261D !important; box-shadow: 0 0 0 4px rgba(192, 3
 .member-card span { font-size: 7px; font-weight: 800; letter-spacing: .12em; }
 .member-card b { font-size: 12px; font-weight: 900; letter-spacing: .06em; line-height: 1; }
 .member-card i { font-size: 7px; font-style: normal; opacity: .8; }
+.member-ok { color: #8A6400; font-weight: 600; }
+#memberline:empty { display: none; }

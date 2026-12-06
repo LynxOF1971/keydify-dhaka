@@ -33,8 +33,46 @@ function doPost(e) {
   }
 }
 
-function doGet() {
+// Membership form responses. The website asks ?member=01XXXXXXXXX and gets back
+// only {"member": true|false}; names and other details never leave the sheet.
+const MEMBER_SPREADSHEET_ID = '1Gbc7MNj3_9c7mdu8HUccOxNPayZ6j4oodbaJXGoyqlc';
+const MEMBER_SHEET_GID = 1935501261;
+
+function doGet(e) {
+  if (e && e.parameter && 'member' in e.parameter) {
+    return ContentService.createTextOutput(JSON.stringify({ member: isMember_(e.parameter.member) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
   return ContentService.createTextOutput('KeyDify order enquiry sheet is connected.');
+}
+
+// Last 10 digits of a Bangladesh mobile number (1XXXXXXXXX), or '' if it isn't one.
+function phoneKey_(value) {
+  const d = String(value ?? '').replace(/\D/g, '').slice(-10);
+  return /^1[3-9]\d{8}$/.test(d) ? d : '';
+}
+
+function memberPhones_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('member-phones');
+  if (hit !== null) return hit;
+  const book = SpreadsheetApp.openById(MEMBER_SPREADSHEET_ID);
+  const sheet = book.getSheets().find((s) => s.getSheetId() === MEMBER_SHEET_GID) || book.getSheets()[0];
+  const rows = sheet.getDataRange().getDisplayValues();
+  const head = (rows[0] || []).map((h) => String(h).toLowerCase());
+  // Use the phone/mobile/WhatsApp columns; if none are named that way, look at every cell.
+  let cols = head.map((h, i) => (/phone|mobile|number|whats|ফোন|মোবাইল|নম্বর|নাম্বার/.test(h) ? i : -1)).filter((i) => i >= 0);
+  if (!cols.length) cols = head.map((_, i) => i);
+  const keys = new Set();
+  rows.slice(1).forEach((r) => cols.forEach((i) => { const k = phoneKey_(r[i]); if (k) keys.add(k); }));
+  const list = ',' + [...keys].join(',') + ',';
+  if (list.length < 90000) cache.put('member-phones', list, 120); // new members show within 2 minutes
+  return list;
+}
+
+function isMember_(phone) {
+  const k = phoneKey_(phone);
+  return !!k && memberPhones_().indexOf(',' + k + ',') >= 0;
 }
 
 function getSheet_() {

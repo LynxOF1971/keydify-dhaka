@@ -32,6 +32,16 @@ export const DELIVERY = {
 // (before delivery) is this amount or more. 0 turns it off.
 export const MEMBERSHIP = {
   cardFrom: 600,
+  // Members are found by mobile number in the membership form sheet, through the
+  // same Apps Script link as orderSheet (google-sheet/Code.gs). Leave empty to turn off.
+  check: 'https://script.google.com/macros/s/AKfycbzlD4dtmHJKpao1pyaBtLN2uPC4wHCaRyPjezDqyihXkAz4Hd6s10BC9TJmTSx4x4ttBg/exec',
+  // Members get free delivery (inside and outside Dhaka) from this items total.
+  freeDeliveryFrom: 500,
+  // Member discounts on the items total, biggest first.
+  discounts: [
+    { from: 1200, percent: 10 },
+    { from: 500, percent: 5 },
+  ],
 };
 
 // Prices in taka.

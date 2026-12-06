@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261208-1';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261208-1';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261208-2';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261208-2';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -263,14 +263,40 @@ let formTried = false;
 const freeFrom = (area) => (area === 'dhaka' ? DELIVERY.freeDhakaFrom : DELIVERY.freeOutsideFrom) || 0;
 const totals = () => {
   const count = cartCount(), sub = cart.reduce((a, i) => a + i.unit * i.qty, 0);
-  const need = freeFrom(form.area);
+  const need = memberState() === 'yes' && MEMBERSHIP?.freeDeliveryFrom ? MEMBERSHIP.freeDeliveryFrom : freeFrom(form.area);
   const free = need > 0 && sub >= need;
   const fee = count === 0 || free ? 0 : form.area === 'dhaka' ? DELIVERY.dhaka : DELIVERY.outside;
-  const cardFrom = MEMBERSHIP?.cardFrom || 0;
-  const member = cardFrom > 0 && sub >= cardFrom;
-  return { count, sub, free, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: sub + fee,
-    member, cardFrom, cardShort: cardFrom > 0 ? Math.max(0, cardFrom - sub) : 0 };
+  // Members (phone found in the membership sheet) get a discount instead of the free card.
+  const isMember = memberState() === 'yes';
+  const tiers = [...(MEMBERSHIP?.discounts || [])].sort((x, y) => y.from - x.from);
+  const tier = isMember ? tiers.find((d) => sub >= d.from) : null;
+  const pct = tier ? tier.percent : 0, off = Math.round(sub * pct / 100);
+  const next = isMember ? tiers.filter((d) => sub < d.from).pop() : null;
+  const cardFrom = isMember ? 0 : MEMBERSHIP?.cardFrom || 0;
+  const card = cardFrom > 0 && sub >= cardFrom;
+  return { count, sub, free, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: sub - off + fee,
+    card, cardFrom, cardShort: cardFrom > 0 ? Math.max(0, cardFrom - sub) : 0,
+    isMember, pct, off, next, nextShort: next ? next.from - sub : 0 };
 };
+// Membership lookup by mobile number. Only "yes"/"no" comes back, never member details.
+const memberKey = (v) => { const d = String(v || '').replace(/\D/g, '').slice(-10); return /^1[3-9]\d{8}$/.test(d) ? d : ''; };
+const memberCache = {};
+const memberState = () => { const k = memberKey(form.phone); return k ? memberCache[k] || '' : ''; };
+let memberTimer;
+function checkMember() {
+  const k = memberKey(form.phone);
+  if (!k || !MEMBERSHIP?.check || memberCache[k] === 'yes' || memberCache[k] === 'no') return;
+  clearTimeout(memberTimer);
+  memberTimer = setTimeout(async () => {
+    memberCache[k] = 'checking'; if (document.getElementById('totals')) refreshTotals();
+    try {
+      const r = await fetch(`${MEMBERSHIP.check}?member=${k}`, { cache: 'no-store' });
+      const j = await r.json();
+      memberCache[k] = j && j.member === true ? 'yes' : 'no';
+    } catch { delete memberCache[k]; }
+    if (document.getElementById('totals')) refreshTotals();
+  }, 350);
+}
 const MEMBER_CARD = 'Membership invitation card';
 const memberCardHTML = () => `<article class="item member-item">
   <div class="thumb member-thumb" aria-hidden="true"><div class="member-card"><span>KEYDIFY</span><b>MEMBER</b><i>Invitation</i></div></div>
@@ -321,7 +347,7 @@ function renderBag() {
     <form class="card" id="checkout" novalidate>
       <h2>Delivery details</h2>
       ${fld('name', 'Full name', `<input class="input" name="name" autocomplete="name" value="${esc(form.name)}">`)}
-      ${fld('phone', 'Mobile number', `<input class="input" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" value="${esc(form.phone)}">`)}
+      ${fld('phone', 'Mobile number', `<input class="input" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" value="${esc(form.phone)}"><span id="memberline" class="small" aria-live="polite"></span>`)}
       ${fld('address', 'Full address', `<textarea class="input" name="address" rows="3" autocomplete="street-address" placeholder="House, road, area, thana, district">${esc(form.address)}</textarea>`)}
       <div><p class="group-title">Delivery area</p><div class="grid2">
         <button type="button" class="opt" data-act="area" data-val="dhaka" aria-pressed="${form.area === 'dhaka'}">Inside Dhaka<small>${tk(DELIVERY.dhaka)}${DELIVERY.freeDhakaFrom ? ` · free from ${tk(DELIVERY.freeDhakaFrom)}` : ''}</small></button>
@@ -333,21 +359,30 @@ function renderBag() {
     <p class="pad small muted" style="margin:10px 0 0">"Place order" opens WhatsApp with your order and design already typed. Just press send, and we'll chat to confirm before printing. Custom items can't be returned unless they arrive damaged.</p>
     <div class="bar" id="bar"></div>`;
   refreshTotals();
+  checkMember();
 }
 function refreshTotals() {
   const t = totals();
   const where = form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka';
-  const both = !t.free && !t.member && t.need && t.cardShort > 0 && t.short === t.cardShort;
+  const ms = memberState();
+  document.getElementById('memberline').innerHTML = ms === 'checking' ? '<span class="muted">Checking membership…</span>'
+    : ms === 'yes' ? `<span class="member-ok">★ KeyDify member${t.pct ? ` · ${t.pct}% off applied` : ''}</span>` : '';
+  const both = !t.free && !t.card && t.need && t.cardShort > 0 && t.short === t.cardShort;
+  const withPct = !t.free && t.need && t.next && t.short === t.nextShort;
   document.getElementById('freenote').innerHTML = t.free
     ? `<p class="note" style="margin:0">🎉 Free delivery ${where}.</p>`
-    : t.need ? `<a class="note" href="#/" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px"><span>Add <b>${tk(t.short)}</b> more for free delivery ${where}${both ? ' and a free membership invitation card 🎁' : ''}</span><b style="white-space:nowrap">+ Add</b></a>` : '';
-  document.getElementById('membercard').innerHTML = t.member ? memberCardHTML() : '';
-  if (!t.member && t.cardShort > 0 && !both) {
+    : t.need ? `<a class="note" href="#/" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px"><span>Add <b>${tk(t.short)}</b> more for free delivery ${where}${both ? ' and a free membership invitation card 🎁' : ''}${withPct ? ` and your ${t.next.percent}% member discount ★` : ''}</span><b style="white-space:nowrap">+ Add</b></a>` : '';
+  document.getElementById('membercard').innerHTML = t.card ? memberCardHTML() : '';
+  if (t.next && !withPct) {
+    document.getElementById('freenote').insertAdjacentHTML('beforeend', `<a class="note" href="#/" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px;margin-top:8px"><span>★ Add <b>${tk(t.nextShort)}</b> more for your ${t.next.percent}% member discount</span><b style="white-space:nowrap">+ Add</b></a>`);
+  }
+  if (!t.card && t.cardShort > 0 && !both) {
     document.getElementById('freenote').insertAdjacentHTML('beforeend', `<a class="note" href="#/" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px;margin-top:8px"><span>Add <b>${tk(t.cardShort)}</b> more to get a free membership invitation card 🎁</span><b style="white-space:nowrap">+ Add</b></a>`);
   }
   document.getElementById('totals').innerHTML = `
     <div class="row"><span class="muted">Items (${t.count})</span><span>${tk(t.sub)}</span></div>
-    ${t.member ? `<div class="row"><span class="muted">🎁 ${MEMBER_CARD}</span><span>Free</span></div>` : ''}
+    ${t.card ? `<div class="row"><span class="muted">🎁 ${MEMBER_CARD}</span><span>Free</span></div>` : ''}
+    ${t.off ? `<div class="row member-ok"><span>★ Member discount (${t.pct}%)</span><span>−${tk(t.off)}</span></div>` : ''}
     <div class="row"><span class="muted">Delivery · ${form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'}</span><span>${t.free ? 'Free' : tk(t.fee)}</span></div>
     <div class="row total"><span>Total</span><span>${tk(t.total)}</span></div>`;
   document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">Total</p><p class="amount">${tk(t.total)}</p></div>
@@ -380,8 +415,9 @@ function placeOrder() {
   const lines = [
     `New order ${id}`, '',
     ...cart.map((i, n) => `${n + 1}) ${i.label}\n   ${i.spec}\n   ${i.qty} × ${tk(i.unit)} = ${tk(i.unit * i.qty)}`),
-    ...(t.member ? ['', `🎁 FREE GIFT: This customer also gets a ${MEMBER_CARD} (order is ${tk(t.cardFrom)} or more).`] : []),
-    '', `Items: ${tk(t.sub)}`, `Delivery (${form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka'}): ${t.free ? 'Free' : tk(t.fee)}`, `Total: ${tk(t.total)}`, '',
+    ...(t.card ? ['', `🎁 FREE GIFT: This customer also gets a ${MEMBER_CARD} (order is ${tk(t.cardFrom)} or more).`] : []),
+    ...(t.isMember ? ['', `★ MEMBER: This phone number is in the membership list. No new membership card needed.`] : []),
+    '', `Items: ${tk(t.sub)}`, ...(t.off ? [`Member discount (${t.pct}%): −${tk(t.off)}`] : []), `Delivery (${form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka'}): ${t.free ? 'Free' : tk(t.fee)}`, `Total: ${tk(t.total)}`, '',
     `Name: ${form.name.trim()}`, `Phone: ${form.phone.trim()}`, `Address: ${form.address.trim()}`,
     ...(form.note.trim() ? [`Note: ${form.note.trim()}`] : []),
     '', `See my design (3D preview):`, designLink(id),
@@ -391,7 +427,8 @@ function placeOrder() {
   logToSheet({
     id, name: form.name.trim(), phone: form.phone.trim(), address: form.address.trim(),
     area: form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka',
-    items: [...cart.map((i) => `${i.qty} × ${i.label}`), ...(t.member ? [`1 × ${MEMBER_CARD} (free gift)`] : [])].join('\n'),
+    items: [...cart.map((i) => `${i.qty} × ${i.label}`), ...(t.card ? [`1 × ${MEMBER_CARD} (free gift)`] : []),
+      ...(t.isMember ? [`★ Member${t.off ? `: ${t.pct}% discount −${t.off}` : ''}`] : [])].join('\n'),
     details: cart.map((i) => `${i.label}: ${i.spec}`).join('\n'),
     sub: t.sub, delivery: t.free ? 0 : t.fee, total: t.total, photos, note: form.note.trim(), link: designLink(id),
   });
@@ -457,7 +494,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261208-1');
+    const { flatJPG } = await import('./flat-design.js?v=20261208-2');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, st.name.trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -623,7 +660,11 @@ $app.addEventListener('beforeinput', (ev) => {
 });
 $app.addEventListener('input', (ev) => {
   const el = ev.target;
-  if (el.closest('#checkout')) { form[el.name] = el.value; store.set('ly-customer', form); return; }
+  if (el.closest('#checkout')) {
+    form[el.name] = el.value; store.set('ly-customer', form);
+    if (el.name === 'phone') { checkMember(); refreshTotals(); }
+    return;
+  }
   const key = el.dataset.bind; if (!key) return;
   if (hasEmoji(el.value)) {
     const clean = noEmoji(el.value, true);
