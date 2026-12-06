@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261206-2';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261206-3';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -181,9 +181,9 @@ const HAS_BN = /[\u0980-\u09FF]/, HAS_EN = /[A-Za-z]/;
 const NAME_SYMBOLS = 4;
 export const symsOf = (st) => {
   const ok = (l) => (Array.isArray(l) ? l : []).filter((c) => SYMBOLS[c]);
-  if (Array.isArray(st.symStart) || Array.isArray(st.symEnd)) return { start: ok(st.symStart), end: ok(st.symEnd) };
-  const one = SYMBOLS[st.sym] ? [st.sym] : [];
-  return st.symPos === 'start' ? { start: one, end: [] } : { start: [], end: one };
+  // An old single symbol wins: adding or removing a symbol turns it into the lists and clears it.
+  if (SYMBOLS[st.sym]) return st.symPos === 'start' ? { start: [st.sym], end: [] } : { start: [], end: [st.sym] };
+  return { start: ok(st.symStart), end: ok(st.symEnd) };
 };
 const symCount = (st) => { const s = symsOf(st); return s.start.length + s.end.length; };
 const symNames = (l) => l.map((c) => SYMBOLS[c].label).join(', ');
