@@ -730,7 +730,7 @@ const PORTRAIT_EX = { 1: ['photos/portrait-before.jpg', 'photos/portrait-art.png
 const PORTRAIT_ART = PORTRAIT_EX[1][1];
 const portraitMax = (st) => (st.people === 2 ? 4 : 2); // photos a customer can add
 // A brush-stroke arrow like the one in the shop's ad: a tapered swoosh that curves down into a big head.
-const PORTRAIT_ARROW = `<svg width="54" height="46" viewBox="0 0 54 46" style="margin:0 -6px 0 0;overflow:visible"><path d="M1 17C10 9 24 6 34 12c3 2 5 4 6 7l-3 1c-2-3-4-5-7-6C22 10 12 12 3 19z" fill="#E8141B"/><path d="M27 22 52 14 44 42z" fill="#E8141B"/><path d="M5 15c9-4 19-5 27-2" stroke="#FF4D52" stroke-width="1" fill="none" opacity=".7"/></svg>`;
+const PORTRAIT_ARROW = `<svg width="54" height="30" viewBox="0 0 54 30" style="margin:0 -6px 0 0;overflow:visible"><path d="M2 13.5C12 11 24 11.5 34 12.5l0 5C24 16.5 12 16.5 3 18z" fill="#E8141B"/><path d="M32 3 53 15 32 27z" fill="#E8141B"/></svg>`;
 const portraitWho = (st) => (st.people === 2 ? 'multiple people' : '1 person');
 const portrait = {
   id: 'portrait', title: 'Portrait keychain', tile: '#FFD3B0', stageClass: 'tall', baseColor: (st) => (st.people === 2 ? '#1C1C1C' : '#FFFFFF'),
