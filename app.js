@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261208-3';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261208-3';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261209-1';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261209-1';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -49,6 +49,8 @@ function undoCustomization(pid) {
 }
 let homePid = 'clicker';
 let cart = store.get('ly-cart', []);
+// Bags saved before a price change pick up today's prices.
+cart.forEach((i) => { try { const n = PRODUCTS[i.pid]?.price({ ...PRODUCTS[i.pid].init(i.st?.name || ''), ...i.st }); if (Number.isFinite(n) && n > 0) i.unit = n; } catch {} });
 const saveCart = () => { store.set('ly-cart', cart); renderTopbar(); };
 const cartCount = () => cart.reduce((a, i) => a + i.qty, 0);
 
@@ -140,7 +142,7 @@ function paint(pid, all) {
   const undoButton = document.querySelector('#undo-bar .undo-chip');
   if (undoButton) undoButton.disabled = !UNDO[pid]?.length;
   const lines = p.lines(st), price = p.price(st), err = st._tried ? p.check(st) : '';
-  document.getElementById('summary').innerHTML = lines.map(([l, v]) => `<div class="row"><span class="muted">${esc(l)}</span><span>${v === 0 ? 'Free' : tk(v)}</span></div>`).join('')
+  document.getElementById('summary').innerHTML = lines.map(([l, v]) => `<div class="row${v < 0 ? ' saving' : ''}"><span class="muted">${esc(l)}</span><span>${v === 0 ? 'Free' : v < 0 ? `−${tk(-v)}` : tk(v)}</span></div>`).join('')
     + `<div class="row total"><span>Total</span><span>${tk(price)}</span></div>${err ? `<p class="error" role="alert">${esc(err)}</p>` : ''}`;
   document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">${esc(p.title)}</p><p class="amount">${tk(price)}</p></div>
     <button type="button" class="cta" data-act="add">Add to bag</button>`;
@@ -265,7 +267,7 @@ const totals = () => {
   const count = cartCount(), sub = cart.reduce((a, i) => a + i.unit * i.qty, 0);
   const need = memberState() === 'yes' && MEMBERSHIP?.freeDeliveryFrom ? MEMBERSHIP.freeDeliveryFrom : freeFrom(form.area);
   const free = need > 0 && sub >= need;
-  const fee = count === 0 || free ? 0 : form.area === 'dhaka' ? DELIVERY.dhaka : DELIVERY.outside;
+  const charge = count === 0 ? 0 : form.area === 'dhaka' ? DELIVERY.dhaka : DELIVERY.outside, fee = free ? 0 : charge;
   // Members (phone found in the membership sheet) get a discount instead of the free card.
   const isMember = memberState() === 'yes';
   const tiers = [...(MEMBERSHIP?.discounts || [])].sort((x, y) => y.from - x.from);
@@ -274,7 +276,7 @@ const totals = () => {
   const next = isMember ? tiers.filter((d) => sub < d.from).pop() : null;
   const cardFrom = isMember ? 0 : MEMBERSHIP?.cardFrom || 0;
   const card = cardFrom > 0 && sub >= cardFrom;
-  return { count, sub, free, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: sub - off + fee,
+  return { count, sub, free, charge, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: sub - off + fee, saved: (free ? charge : 0) + off,
     card, cardFrom, cardShort: cardFrom > 0 ? Math.max(0, cardFrom - sub) : 0,
     isMember, pct, off, next, nextShort: next ? next.from - sub : 0 };
 };
@@ -382,9 +384,11 @@ function refreshTotals() {
   document.getElementById('totals').innerHTML = `
     <div class="row"><span class="muted">Items (${t.count})</span><span>${tk(t.sub)}</span></div>
     ${t.card ? `<div class="row"><span class="muted">🎁 ${MEMBER_CARD}</span><span>Free</span></div>` : ''}
-    ${t.off ? `<div class="row member-ok"><span>★ Member discount (${t.pct}%)</span><span>−${tk(t.off)}</span></div>` : ''}
-    <div class="row"><span class="muted">Delivery · ${form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'}</span><span>${t.free ? 'Free' : tk(t.fee)}</span></div>
-    <div class="row total"><span>Total</span><span>${tk(t.total)}</span></div>`;
+    <div class="row"><span class="muted">Delivery · ${form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'}</span><span>${tk(t.charge)}</span></div>
+    ${t.free && t.charge ? `<div class="row saving"><span>Free delivery${t.isMember && MEMBERSHIP?.freeDeliveryFrom ? ' (member)' : ''}</span><span>−${tk(t.charge)}</span></div>` : ''}
+    ${t.off ? `<div class="row saving"><span>★ Member discount (${t.pct}%)</span><span>−${tk(t.off)}</span></div>` : ''}
+    <div class="row total"><span>Total</span><span>${tk(t.total)}</span></div>
+    ${t.saved ? `<p class="saved-note">🎉 You saved <b>${tk(t.saved)}</b> on this order</p>` : ''}`;
   document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">Total</p><p class="amount">${tk(t.total)}</p></div>
     <button type="button" class="cta" data-act="place" style="flex:1;background:#25D366">Place order on WhatsApp</button>`;
 }
@@ -417,7 +421,9 @@ function placeOrder() {
     ...cart.map((i, n) => `${n + 1}) ${i.label}\n   ${i.spec}\n   ${i.qty} × ${tk(i.unit)} = ${tk(i.unit * i.qty)}`),
     ...(t.card ? ['', `🎁 FREE GIFT: This customer also gets a ${MEMBER_CARD} (order is ${tk(t.cardFrom)} or more).`] : []),
     ...(t.isMember ? ['', `★ MEMBER: This phone number is in the membership list. No new membership card needed.`] : []),
-    '', `Items: ${tk(t.sub)}`, ...(t.off ? [`Member discount (${t.pct}%): −${tk(t.off)}`] : []), `Delivery (${form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka'}): ${t.free ? 'Free' : tk(t.fee)}`, `Total: ${tk(t.total)}`, '',
+    '', `Items: ${tk(t.sub)}`, `Delivery (${form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka'}): ${tk(t.charge)}`,
+    ...(t.free && t.charge ? [`Free delivery: −${tk(t.charge)}`] : []), ...(t.off ? [`Member discount (${t.pct}%): −${tk(t.off)}`] : []),
+    `Total: ${tk(t.total)}`, ...(t.saved ? [`Customer saved: ${tk(t.saved)}`] : []), '',
     `Name: ${form.name.trim()}`, `Phone: ${form.phone.trim()}`, `Address: ${form.address.trim()}`,
     ...(form.note.trim() ? [`Note: ${form.note.trim()}`] : []),
     '', `See my design (3D preview):`, designLink(id),
@@ -495,7 +501,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261208-3');
+    const { flatJPG } = await import('./flat-design.js?v=20261209-1');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';

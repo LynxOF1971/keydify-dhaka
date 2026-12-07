@@ -1,10 +1,12 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261208-3';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261209-1';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const tk = (n) => '৳' + Number(n).toLocaleString('en-IN');
+// Prices that land on a round hundred drop a little: ৳200 → ৳190. ৳150 stays ৳150.
+export const charm = (n) => (PRICES.roundOff && n > 0 && n % 100 === 0 ? n - PRICES.roundOff : n);
 const COLOR = Object.fromEntries(COLORS.map((c) => [c.id, c]));
 const C = (id) => (COLOR[id] || COLORS[0]).hex;
 const N = (id) => (COLOR[id] || COLORS[0]).name;
@@ -428,7 +430,7 @@ const nfc = {
   id: 'nfc', baseColor: (st) => C(st.tag), thumbScale: .38, title: 'NFC keychain', tile: '#7DF52A',
   icon: NFC_WAVES,
   h1: 'Tap it. They follow you.', lede: 'A name keychain with an NFC chip inside. Any phone that taps it opens your profile or link.',
-  from: tk(PRICES.name + PRICES.nfc),
+  from: tk(charm(PRICES.name + PRICES.nfc)),
   nameField: { label: 'Name on the keychain', max: 12, placeholder: 'Name or @handle' },
   init: (name) => ({ name, platform: 'fb', link: '', shape: 'tag', tag: 'black', ink: 'white', box: 'blue', font: HAS_BN.test(name) ? 'baloo' : 'fredoka', swoosh: false, tapped: false, backOn: false, backText: '' }),
   back: (st) => backFace(st, C(st.ink)),
@@ -499,7 +501,7 @@ const plate = {
   id: 'plate', baseColor: (st) => C(st.plate), thumbScale: .36, title: 'Number plate', tile: '#E8E7E2',
   icon: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h12"/><path d="M8 14h8"/>',
   h1: 'Your ride, on your keys', lede: 'Your car plate, or your name in plate style. English or বাংলা.',
-  from: tk(PRICES.plate),
+  from: tk(charm(PRICES.plate)),
   nameField: { label: 'Plate number or name', max: 10, placeholder: '11-2345', key: 'main' },
   init: () => ({ main: '11-2345', lang: 'en', vehicle: 'car', top: 'DHAKA METRO-GA', plate: 'white', ink: 'black', back: false, phone: '', side: 'both' }),
   preview(st, thumb = false) {
@@ -723,5 +725,11 @@ const doriee = {
 // Drawing pieces shared with flat-design.js, so the JPG matches the preview.
 export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf };
 export const PRODUCTS = { clicker, name: nameKey, plate, doriee, book, bag, nfc };
+// Every product's price goes through charm(), and the breakdown shows the cut as its own line.
+for (const p of Object.values(PRODUCTS)) {
+  const full = p.price.bind(p), parts = p.lines.bind(p);
+  p.price = (st) => charm(full(st));
+  p.lines = (st) => { const n = full(st), cut = n - charm(n); return cut ? [...parts(st), ['Special price', -cut]] : parts(st); };
+}
 export const ORDER = ['clicker', 'name', 'plate', 'doriee', 'book', 'bag', 'nfc'];
 export { SHOP };

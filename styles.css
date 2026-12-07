@@ -414,3 +414,5 @@ input.need { border-color: #C0261D !important; box-shadow: 0 0 0 4px rgba(192, 3
 .member-card i { font-size: 7px; font-style: normal; opacity: .8; }
 .member-ok { color: #8A6400; font-weight: 600; }
 #memberline:empty { display: none; }
+.row.saving, .row.saving span { color: #1E7A3C; font-weight: 600; }
+.saved-note { margin: 4px 0 0; padding: 10px 12px; border-radius: 12px; background: #E7F6EC; color: #1E7A3C; font-size: 14px; text-align: center; }

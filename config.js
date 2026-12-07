@@ -66,6 +66,7 @@ export const PRICES = {
   dorieeMaxLetters: 10,
   backText: 70, // writing on the back of a name keychain, NFC keychain or backpack keyring
   plateBack: 70, // phone number printed on the back of the number plate
+  roundOff: 10, // an item whose price ends in 00 costs this much less (200 → 190, 300 → 290). 0 turns it off.
 };
 
 // The only filament colours the shop prints with.
