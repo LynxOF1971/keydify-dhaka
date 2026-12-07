@@ -37,11 +37,12 @@ export const MEMBERSHIP = {
   check: 'https://script.google.com/macros/s/AKfycbzlD4dtmHJKpao1pyaBtLN2uPC4wHCaRyPjezDqyihXkAz4Hd6s10BC9TJmTSx4x4ttBg/exec',
   // Members get free delivery (inside and outside Dhaka) from this items total.
   freeDeliveryFrom: 500,
-  // Member discounts on the items total, biggest first.
+  // Member discounts on the items total, biggest first: 5% on any order, 10% from ৳1,200.
   discounts: [
     { from: 1200, percent: 10 },
-    { from: 500, percent: 5 },
+    { from: 0, percent: 5 },
   ],
+  maxOff: 150, // the member discount never goes above this many taka. 0 = no limit.
 };
 
 // Prices in taka.

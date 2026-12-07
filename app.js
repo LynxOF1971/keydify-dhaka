@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261209-1';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261209-1';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261209-2';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261209-2';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -272,13 +272,14 @@ const totals = () => {
   const isMember = memberState() === 'yes';
   const tiers = [...(MEMBERSHIP?.discounts || [])].sort((x, y) => y.from - x.from);
   const tier = isMember ? tiers.find((d) => sub >= d.from) : null;
-  const pct = tier ? tier.percent : 0, off = Math.round(sub * pct / 100);
+  const pct = tier ? tier.percent : 0, full = Math.round(sub * pct / 100), max = MEMBERSHIP?.maxOff || 0;
+  const capped = max > 0 && full > max, off = capped ? max : full;
   const next = isMember ? tiers.filter((d) => sub < d.from).pop() : null;
   const cardFrom = isMember ? 0 : MEMBERSHIP?.cardFrom || 0;
   const card = cardFrom > 0 && sub >= cardFrom;
   return { count, sub, free, charge, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: sub - off + fee, saved: (free ? charge : 0) + off,
     card, cardFrom, cardShort: cardFrom > 0 ? Math.max(0, cardFrom - sub) : 0,
-    isMember, pct, off, next, nextShort: next ? next.from - sub : 0 };
+    isMember, pct, off, capped, offLabel: capped ? `${pct}%, max ${tk(max)}` : `${pct}%`, next, nextShort: next ? next.from - sub : 0 };
 };
 // Membership lookup by mobile number. Only "yes"/"no" comes back, never member details.
 const memberKey = (v) => { const d = String(v || '').replace(/\D/g, '').slice(-10); return /^1[3-9]\d{8}$/.test(d) ? d : ''; };
@@ -386,7 +387,7 @@ function refreshTotals() {
     ${t.card ? `<div class="row"><span class="muted">🎁 ${MEMBER_CARD}</span><span>Free</span></div>` : ''}
     <div class="row"><span class="muted">Delivery · ${form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'}</span><span>${tk(t.charge)}</span></div>
     ${t.free && t.charge ? `<div class="row saving"><span>Free delivery${t.isMember && MEMBERSHIP?.freeDeliveryFrom ? ' (member)' : ''}</span><span>−${tk(t.charge)}</span></div>` : ''}
-    ${t.off ? `<div class="row saving"><span>★ Member discount (${t.pct}%)</span><span>−${tk(t.off)}</span></div>` : ''}
+    ${t.off ? `<div class="row saving"><span>★ Member discount (${t.offLabel})</span><span>−${tk(t.off)}</span></div>` : ''}
     <div class="row total"><span>Total</span><span>${tk(t.total)}</span></div>
     ${t.saved ? `<p class="saved-note">🎉 You saved <b>${tk(t.saved)}</b> on this order</p>` : ''}`;
   document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">Total</p><p class="amount">${tk(t.total)}</p></div>
@@ -422,7 +423,7 @@ function placeOrder() {
     ...(t.card ? ['', `🎁 FREE GIFT: This customer also gets a ${MEMBER_CARD} (order is ${tk(t.cardFrom)} or more).`] : []),
     ...(t.isMember ? ['', `★ MEMBER: This phone number is in the membership list. No new membership card needed.`] : []),
     '', `Items: ${tk(t.sub)}`, `Delivery (${form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka'}): ${tk(t.charge)}`,
-    ...(t.free && t.charge ? [`Free delivery: −${tk(t.charge)}`] : []), ...(t.off ? [`Member discount (${t.pct}%): −${tk(t.off)}`] : []),
+    ...(t.free && t.charge ? [`Free delivery: −${tk(t.charge)}`] : []), ...(t.off ? [`Member discount (${t.offLabel}): −${tk(t.off)}`] : []),
     `Total: ${tk(t.total)}`, ...(t.saved ? [`Customer saved: ${tk(t.saved)}`] : []), '',
     `Name: ${form.name.trim()}`, `Phone: ${form.phone.trim()}`, `Address: ${form.address.trim()}`,
     ...(form.note.trim() ? [`Note: ${form.note.trim()}`] : []),
@@ -434,7 +435,7 @@ function placeOrder() {
     id, name: form.name.trim(), phone: form.phone.trim(), address: form.address.trim(),
     area: form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka',
     items: [...cart.map((i) => `${i.qty} × ${i.label}`), ...(t.card ? [`1 × ${MEMBER_CARD} (free gift)`] : []),
-      ...(t.isMember ? [`★ Member${t.off ? `: ${t.pct}% discount −${t.off}` : ''}`] : [])].join('\n'),
+      ...(t.isMember ? [`★ Member${t.off ? `: ${t.offLabel} discount −${t.off}` : ''}`] : [])].join('\n'),
     details: cart.map((i) => `${i.label}: ${i.spec}`).join('\n'),
     sub: t.sub, delivery: t.free ? 0 : t.fee, total: t.total, photos, note: form.note.trim(), link: designLink(id),
   });
@@ -501,7 +502,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261209-1');
+    const { flatJPG } = await import('./flat-design.js?v=20261209-2');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
