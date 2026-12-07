@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261210-1';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-1';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261210-2';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-2';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -10,6 +10,10 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
+
+// Customer photos saved in the shop's Google Drive (portrait keychains).
+const DRIVE_ID = /^[\w-]{20,80}$/;
+const drivePic = (id, w = 1200) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
 
 // ── shop info shown on the home page and in the bag ────────
 const MATERIAL_HTML = `<section class="card tight info-card">
@@ -114,7 +118,8 @@ function stageHTML(pid, st) {
     ${photos.length ? `<button type="button" class="chip photo-btn" data-act="photos" data-val="${pid}"${p.seg ? ' style="top:56px"' : ''}>${ICON.camera}Real photo${photos.length > 1 ? 's' : ''}</button>` : ''}
     ${p.seg ? p.seg(st) : ''}
     <div class="floor" aria-hidden="true"></div>
-    <div class="pv"><div class="rot" data-tx="${p.tiltX ?? 14}">${p.custom3d ? p.preview(st) : extrude(p.preview(st), p.baseColor?.(st), undefined, undefined, p.back?.(st))}</div></div>
+    ${p.stageExtra ? p.stageExtra(st) : ''}
+    <div class="pv"${p.pvStyle ? ` style="${p.pvStyle}"` : ''}><div class="rot" data-tx="${p.tiltX ?? 14}">${p.custom3d ? p.preview(st) : extrude(p.preview(st), p.baseColor?.(st), undefined, undefined, p.back?.(st))}</div></div>
     ${ch.bl ? `<span class="chip bl hint">${esc(ch.bl)}</span>` : ''}
     ${ch.br ? `<span class="chip br">${esc(ch.br)}</span>` : ''}
     ${ch.tap ? `<button type="button" class="chip bl" data-act="tap" style="border:0;min-height:40px;padding:0 14px;background:#121212;color:#fff;font-weight:600">${esc(ch.tap)}</button>` : ''}
@@ -240,7 +245,8 @@ function addToBag() {
   });
   const { photos, _tried, tapped, page, ...rest } = st;
   const saved = { ...rest, photos: [], view: pid === 'book' ? 'cover' : rest.view, photoCount: photos ? photos.length : 0 };
-  cart.push({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pid, st: saved, label: p.label(st), spec: p.spec(st), unit: p.price(st), qty: 1 });
+  cart.push({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pid, st: saved, label: p.label(st), spec: p.spec(st), unit: p.price(st), qty: 1,
+    ...(pid === 'portrait' && photos?.length ? { pics: photos.filter((u) => u.startsWith('data:image/jpeg')) } : {}) });
   saveCart();
   st._tried = false;
   toast('Added to bag');
@@ -394,7 +400,28 @@ function refreshTotals() {
     <button type="button" class="cta" data-act="place" style="flex:1;background:#25D366">Place order on WhatsApp</button>`;
 }
 
-function placeOrder() {
+// Portrait photos: shrunk to a JPEG in the browser (long side 1400 px) so they fit in the bag and upload fast.
+async function shrinkPhoto(file) {
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+    const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .82);
+  } catch { toast("That photo couldn't be opened. Try another one."); return ''; }
+}
+// Saves one photo to the shop's Google Drive (through the order sheet's Apps Script) and returns { url, id }.
+async function uploadPhoto(dataUrl, id, n) {
+  if (!SHOP.orderSheet) return null;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const r = await fetch(SHOP.orderSheet, { method: 'POST', body: JSON.stringify({ kind: 'photo', id, n, data: dataUrl.split(',')[1] }), signal: ctl.signal });
+    const j = await r.json();
+    return j && j.ok && typeof j.url === 'string' && j.url.startsWith('https://') ? { url: j.url, id: DRIVE_ID.test(j.id || '') ? j.id : '' } : null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+let placing = false;
+async function placeOrder() {
+  if (placing) return;
   formTried = true;
   const errs = formErrors();
   if (Object.keys(errs).length) {
@@ -417,10 +444,26 @@ function placeOrder() {
   if (typeof window.fbq === 'function') window.fbq('trackCustom', 'WhatsAppClick', contactEvent);
   const d = new Date(), id = `KD-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
   const photos = cart.filter((i) => i.pid === 'book').reduce((a, i) => a + i.st.pages * i.qty, 0);
-  const portraits = cart.filter((i) => i.pid === 'portrait').length;
+  // Upload portrait photos before WhatsApp opens, so their links go in the message. A blank tab is
+  // opened first, while we still have the tap, so the browser doesn't block it afterwards.
+  const withPics = cart.filter((i) => i.pid === 'portrait' && i.pics?.length);
+  let tab = null, picLinks = [];
+  if (withPics.length) {
+    placing = true;
+    tab = window.open('', '_blank');
+    if (tab) { tab.opener = null; tab.document.title = 'Opening WhatsApp…'; tab.document.body.innerHTML = '<p style="font:16px system-ui;padding:24px">Sending your photo… WhatsApp opens in a moment.</p>'; }
+    const btn = document.querySelector('[data-act=place]'); if (btn) { btn.disabled = true; btn.textContent = 'Sending your photo…'; }
+    let n = 0;
+    picLinks = await Promise.all(withPics.map((i) => Promise.all(i.pics.map((u) => uploadPhoto(u, id, ++n)))));
+    // The design link carries the Drive ids, so the order page can show the customer's photo.
+    withPics.forEach((i, k) => { const ids = picLinks[k].filter((r) => r?.id).map((r) => r.id); if (ids.length) i.st = { ...i.st, photoIds: ids }; });
+    placing = false;
+  }
+  const linkOf = (i) => { const k = withPics.indexOf(i); return k < 0 ? [] : picLinks[k].filter(Boolean).map((r) => r.url); };
+  const portraits = cart.filter((i) => i.pid === 'portrait' && !linkOf(i).length).length;
   const lines = [
     `New order ${id}`, '',
-    ...cart.map((i, n) => `${n + 1}) ${i.label}\n   ${i.spec}\n   ${i.qty} × ${tk(i.unit)} = ${tk(i.unit * i.qty)}`),
+    ...cart.map((i, n) => `${n + 1}) ${i.label}\n   ${i.spec}\n   ${i.qty} × ${tk(i.unit)} = ${tk(i.unit * i.qty)}${linkOf(i).map((u, k) => `\n   📷 Photo ${k + 1}: ${u}`).join('')}`),
     ...(t.card ? ['', `🎁 FREE GIFT: This customer also gets a ${MEMBER_CARD} (order is ${tk(t.cardFrom)} or more).`] : []),
     ...(t.isMember ? ['', `★ MEMBER: This phone number is in the membership list. No new membership card needed.`] : []),
     '', `Items: ${tk(t.sub)}`, `Delivery (${form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka'}): ${tk(t.charge)}`,
@@ -438,14 +481,15 @@ function placeOrder() {
     area: form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka',
     items: [...cart.map((i) => `${i.qty} × ${i.label}`), ...(t.card ? [`1 × ${MEMBER_CARD} (free gift)`] : []),
       ...(t.isMember ? [`★ Member${t.off ? `: ${t.offLabel} discount −${t.off}` : ''}`] : [])].join('\n'),
-    details: cart.map((i) => `${i.label}: ${i.spec}`).join('\n'),
+    details: cart.map((i) => `${i.label}: ${i.spec}${linkOf(i).map((u, k) => ` · photo ${k + 1}: ${u}`).join('')}`).join('\n'),
     sub: t.sub, delivery: t.free ? 0 : t.fee, total: t.total, photos, note: form.note.trim(), link: designLink(id),
   });
   store.set('ly-last-order', order);
   cart = []; saveCart(); formTried = false;
   // Go straight to WhatsApp; the done page stays behind with a button to reopen it.
   const wa = waLink(order.text);
-  const w = window.open(wa, '_blank', 'noopener');
+  if (tab) { tab.location.href = wa; location.hash = '#/done'; return; }
+  const w = withPics.length ? null : window.open(wa, '_blank', 'noopener');
   location.hash = '#/done';
   if (!w) setTimeout(() => { location.href = wa; }, 50);
 }
@@ -487,6 +531,9 @@ function renderView(code) {
       return `<section class="stack" style="gap:8px;margin-top:18px">
         <div class="stage ${p.stageClass || ''}" inert><span class="chip live">${n + 1} · ${esc(p.title)}</span>${p.preview(st)}</div>
         <div class="card tight" style="margin-top:0"><p style="margin:0;font-weight:600">${esc(p.label(st))} × ${i.q || 1}</p><p class="small muted" style="margin:0">${esc(p.spec(st))}</p></div>
+        ${i.p === 'portrait' && Array.isArray(i.s.photoIds) && i.s.photoIds.some((x) => DRIVE_ID.test(x)) ? `<div class="card tight" style="margin-top:0"><p style="margin:0 0 8px;font-weight:600">Customer photo${i.s.photoIds.length > 1 ? 's' : ''} to draw from</p>
+          <div class="grid2">${i.s.photoIds.filter((x) => DRIVE_ID.test(x)).map((x, k) => `<a href="https://drive.google.com/file/d/${encodeURIComponent(x)}/view" target="_blank" rel="noopener" style="display:block;border-radius:12px;overflow:hidden;background:#E4E2DB"><img src="${drivePic(x)}" alt="Customer photo ${k + 1}" loading="lazy" style="display:block;width:100%;height:auto"></a>`).join('')}</div>
+          <p class="small muted" style="margin:8px 0 0">Tap a photo to open the full size in Google Drive.</p></div>` : ''}
         ${JPG_ITEMS.includes(i.p) ? jpgCard(n, st, i.p) : ''}
       </section>`;
     }).join('')}
@@ -504,7 +551,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261210-1');
+    const { flatJPG } = await import('./flat-design.js?v=20261210-2');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -702,6 +749,11 @@ $app.addEventListener('input', (ev) => {
 $app.addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.dataset.toggle) { rememberUndo(curPid()); undoField = null; const st = curState(); st[el.dataset.toggle] = el.checked; PRODUCTS[curPid()]?.onSet?.(st, el.dataset.toggle); refresh(true); }
+  if (el.hasAttribute('data-photos') && curPid() === 'portrait') {
+    const st = curState(), files = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).slice(0, 2 - st.photos.length);
+    Promise.all(files.map(shrinkPhoto)).then((urls) => { st.photos = st.photos.concat(urls.filter(Boolean)).slice(0, 2); refresh(true); });
+    return;
+  }
   if (el.hasAttribute('data-photos')) {
     const st = curState();
     const add = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).map((f) => URL.createObjectURL(f));

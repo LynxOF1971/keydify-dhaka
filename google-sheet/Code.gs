@@ -14,6 +14,7 @@ function doPost(e) {
   lock.waitLock(10000);
   try {
     const order = JSON.parse(e?.postData?.contents || '{}');
+    if (order.kind === 'photo') return savePhoto_(order);
     if (![order.id, order.name, order.phone, order.address, order.items].every((value) => String(value || '').trim())) {
       return ContentService.createTextOutput('missing required order fields');
     }
@@ -100,4 +101,31 @@ function digits_(value) {
 function number_(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
+}
+
+// Portrait keychain photos, saved in the shop's Drive. The website puts the link in the WhatsApp
+// order message and shows the photo on the order's design page.
+const PHOTO_FOLDER = 'KeyDify portrait photos';
+function savePhoto_(p) {
+  const data = String(p.data || '');
+  if (!data || data.length > 4000000 || !/^[A-Za-z0-9+/=]+$/.test(data)) return json_({ ok: false });
+  const bytes = Utilities.base64Decode(data);
+  if (bytes[0] !== -1 || bytes[1] !== -40) return json_({ ok: false }); // JPEG files start with FF D8
+  const id = String(p.id || 'order').replace(/[^A-Za-z0-9-]/g, '').slice(0, 30) || 'order';
+  const name = id + '-photo-' + (Math.max(1, Math.min(9, Number(p.n) || 1))) + '.jpg';
+  const folders = DriveApp.getFoldersByName(PHOTO_FOLDER);
+  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(PHOTO_FOLDER);
+  const file = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
+  // Viewable by anyone who has the link, so the order's design page can show it. Links can't be guessed.
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return json_({ ok: true, url: file.getUrl(), id: file.getId() });
+}
+
+function json_(value) {
+  return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Run this once from the editor to give the script access to Drive (for portrait photos).
+function authorizeDrive() {
+  DriveApp.getRootFolder();
 }

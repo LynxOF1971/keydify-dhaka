@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261210-1';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261210-2';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -725,32 +725,25 @@ const doriee = {
 // Drawing pieces shared with flat-design.js, so the JPG matches the preview.
 export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf };
 // ── portrait keychain: the customer sends a photo, we draw it as a flat, full-colour keychain ──
-const PORTRAIT_ART = 'photos/portrait-art.png';
+const PORTRAIT_ART = 'photos/portrait-art.png', PORTRAIT_BEFORE = 'photos/portrait-before.jpg';
 const portrait = {
-  id: 'portrait', title: 'Portrait keychain', tile: '#FFD3B0', stageClass: 'tall', custom3d: true, tiltX: 8,
+  id: 'portrait', title: 'Portrait keychain', tile: '#FFD3B0', stageClass: 'tall', baseColor: () => '#FFFFFF',
   icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.5-4.6 3.8-7 8-7s7.5 2.4 8 7"/><path d="M12 1.5v2"/>',
   h1: 'Your face, as a keychain', lede: 'Send us a photo and we draw it as a full-colour cartoon keychain. Just you, or two of you together.',
   from: tk(PRICES.portrait),
   nameField: null,
   init: (name) => ({ name, people: 1, photos: [], pages: 2, details: '' }),
-  preview(st, thumb = false) {
-    const pics = (st.photos || []).slice(0, 2);
-    if (thumb || !pics.length) {
-      return `<div style="position:relative;margin-top:${thumb ? 0 : 6}px"><img src="${PORTRAIT_ART}" alt="Example portrait keychain" width="${thumb ? 150 : 216}" height="${thumb ? 187 : 270}" style="display:block;filter:drop-shadow(0 10px 14px rgba(20,20,20,.18))" draggable="false">
-</div>`;
-    }
-    // The customer's photo inside a keychain outline, so they can see roughly what they're ordering.
-    const w = 172, h = 196;
-    return `<div style="position:relative;width:${w + 16}px;margin-top:34px;filter:drop-shadow(0 10px 14px rgba(20,20,20,.18))">
-      <div style="position:absolute;left:50%;top:-26px;width:40px;height:40px;margin-left:-20px;border-radius:50%;background:#fff;border:3px solid #121212;display:flex;align-items:center;justify-content:center"><span style="width:12px;height:12px;border-radius:50%;border:3px solid #121212"></span></div>
-      <div style="position:relative;padding:8px;background:#fff;border:3px solid #121212;border-radius:44px 44px 30px 30px">
-        <div style="display:flex;gap:4px;width:${w - 6}px;height:${h}px;border-radius:36px 36px 22px 22px;overflow:hidden;background:#E4E2DB">
-          ${pics.map((u, i) => `<img src="${u}" alt="Your photo ${i + 1}" style="flex:1;min-width:0;height:100%;object-fit:cover" draggable="false">`).join('')}
-        </div></div>
-      <span class="chip" style="position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);white-space:nowrap">We redraw it as a cartoon</span>
-    </div>`;
-  },
-  chips: (st) => ({ bl: st.photos.length ? `${st.photos.length} photo${st.photos.length === 1 ? '' : 's'} added` : 'Example drawing' }),
+  // Live preview: an example photo and an arrow on the left stay still (stageExtra), and the finished
+  // keychain on the right turns like the other keychains.
+  preview: (st, thumb = false) => thumb
+    ? `<img src="${PORTRAIT_ART}" alt="Example portrait keychain" width="150" height="187" style="display:block" draggable="false">`
+    : `<img src="${PORTRAIT_ART}" alt="Example portrait keychain, drawn from the photo" width="176" height="220" style="display:block;margin-top:8px" draggable="false">`,
+  pvStyle: 'padding-left:118px',
+  stageExtra: () => `<div aria-hidden="true" style="position:absolute;left:12px;top:50%;transform:translateY(-44%);z-index:2;display:flex;align-items:center;pointer-events:none">
+      <img src="${PORTRAIT_BEFORE}" alt="" width="96" height="116" style="display:block;border-radius:6px;box-shadow:0 6px 14px rgba(20,20,20,.18)">
+      <svg width="58" height="40" viewBox="0 0 58 40" style="margin-left:2px"><path d="M2 14c14-8 30-8 44 4" fill="none" stroke="#E8141B" stroke-width="5" stroke-linecap="round"/><path d="M38 9l14 14-19 3z" fill="#E8141B"/></svg>
+    </div>`,
+  chips: (st) => ({ br: st.photos.length ? `${st.photos.length} photo${st.photos.length === 1 ? '' : 's'} added` : 'Example' }),
   options: (st) => `
     ${choice('people', st.people, [{ v: 1, label: '1 person', sub: tk(PRICES.portrait) }, { v: 2, label: '2 people', sub: tk(PRICES.portraitTwo) }], 'grid2', 'How many people')}
     <div>
@@ -762,7 +755,7 @@ const portrait = {
           <input type="file" accept="image/*" multiple data-photos style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}
         ${st.photos.length ? `<button type="button" class="opt" data-act="clearphotos" style="aspect-ratio:3/4;font-size:12px">Clear</button>` : ''}
       </div>
-      <p class="small muted" style="margin:8px 0 0">A clear, front-facing photo works best${st.people === 2 ? '. Both people can be in one photo, or add one photo each' : ''}. After ordering, send the same photo${st.people === 2 ? 's' : ''} to us on WhatsApp so we can draw ${st.people === 2 ? 'you both' : 'you'}.</p>
+      <p class="small muted" style="margin:8px 0 0">A clear, front-facing photo works best${st.people === 2 ? '. Both people can be in one photo, or add one photo each' : ''}. Your photo${st.people === 2 ? 's are' : ' is'} sent to us with your order, and we draw ${st.people === 2 ? 'you both' : 'you'} from it.</p>
     </div>
     <label class="stack" style="gap:4px"><span class="label">Anything we should add? <span class="muted" style="font-weight:400">(optional)</span></span>
       <input class="input" data-bind="details" maxlength="60" value="${esc(st.details || '')}" placeholder="e.g. Argentina jersey, glasses, pink flowers on the dress" autocomplete="off"></label>`,
