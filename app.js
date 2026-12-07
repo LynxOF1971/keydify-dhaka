@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261210-2';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-2';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261210-3';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-3';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -551,7 +551,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261210-2');
+    const { flatJPG } = await import('./flat-design.js?v=20261210-3');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -750,8 +750,8 @@ $app.addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.dataset.toggle) { rememberUndo(curPid()); undoField = null; const st = curState(); st[el.dataset.toggle] = el.checked; PRODUCTS[curPid()]?.onSet?.(st, el.dataset.toggle); refresh(true); }
   if (el.hasAttribute('data-photos') && curPid() === 'portrait') {
-    const st = curState(), files = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).slice(0, 2 - st.photos.length);
-    Promise.all(files.map(shrinkPhoto)).then((urls) => { st.photos = st.photos.concat(urls.filter(Boolean)).slice(0, 2); refresh(true); });
+    const st = curState(), max = st.people === 2 ? 4 : 2, files = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).slice(0, max - st.photos.length);
+    Promise.all(files.map(shrinkPhoto)).then((urls) => { st.photos = st.photos.concat(urls.filter(Boolean)).slice(0, max); refresh(true); });
     return;
   }
   if (el.hasAttribute('data-photos')) {

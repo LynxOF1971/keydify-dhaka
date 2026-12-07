@@ -53,7 +53,7 @@ export const PRICES = {
   clickerMaxKeys: 10,
   bag: 250, // backpack keyring (no longer listed in the shop)
   portrait: 290, // portrait keychain, one person
-  portraitTwo: 390, // portrait keychain, two people
+  portraitTwo: 390, // portrait keychain, multiple people
   bookBase: 350, // includes bookBasePages
   bookBasePages: 4,
   bookExtraPage: 25,
