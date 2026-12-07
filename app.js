@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261209-2';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261209-2';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261210-1';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-1';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -417,6 +417,7 @@ function placeOrder() {
   if (typeof window.fbq === 'function') window.fbq('trackCustom', 'WhatsAppClick', contactEvent);
   const d = new Date(), id = `KD-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
   const photos = cart.filter((i) => i.pid === 'book').reduce((a, i) => a + i.st.pages * i.qty, 0);
+  const portraits = cart.filter((i) => i.pid === 'portrait').length;
   const lines = [
     `New order ${id}`, '',
     ...cart.map((i, n) => `${n + 1}) ${i.label}\n   ${i.spec}\n   ${i.qty} × ${tk(i.unit)} = ${tk(i.unit * i.qty)}`),
@@ -429,8 +430,9 @@ function placeOrder() {
     ...(form.note.trim() ? [`Note: ${form.note.trim()}`] : []),
     '', `See my design (3D preview):`, designLink(id),
     ...(photos ? ['', `I will send ${photos} photo${photos === 1 ? '' : 's'} for the photobook in this chat.`] : []),
+    ...(portraits ? ['', `I will send the photo${portraits > 1 ? 's' : ''} for the portrait keychain${portraits > 1 ? 's' : ''} in this chat.`] : []),
   ];
-  const order = { id, text: lines.join('\n'), total: t.total, photos, at: d.toISOString() };
+  const order = { id, text: lines.join('\n'), total: t.total, photos, portraits, at: d.toISOString() };
   logToSheet({
     id, name: form.name.trim(), phone: form.phone.trim(), address: form.address.trim(),
     area: form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka',
@@ -502,7 +504,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261209-2');
+    const { flatJPG } = await import('./flat-design.js?v=20261210-1');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -526,6 +528,7 @@ function renderDone() {
       <h1 class="h1" style="font-size:30px">Finish in WhatsApp</h1>
       <p class="lede">Order <b>${esc(o.id)}</b> · ${tk(o.total)}<br>Your order and design are typed in WhatsApp. Press <b>send</b> there, and we'll reply to confirm before printing.</p>
       ${o.photos ? `<p class="note" style="margin:0;text-align:left">In the same chat, send your <b>${o.photos} photobook photo${o.photos === 1 ? '' : 's'}</b>.</p>` : ''}
+      ${o.portraits ? `<p class="note" style="margin:0;text-align:left">In the same chat, send the <b>photo for your portrait keychain</b> so we can draw it.</p>` : ''}
       <a class="cta wide" href="${wa}" target="_blank" rel="noopener" style="background:#25D366">WhatsApp didn't open? Tap here</a>
       <button type="button" class="cta wide ghost" data-act="shop">Shop more products</button>
     </section>
@@ -604,6 +607,7 @@ $app.addEventListener('click', (ev) => {
   else if (a === 'prev') { st.page = Math.max(0, st.page - 1); refresh(true); }
   else if (a === 'next') { st.page = Math.min(st.pages - 1, st.page + 1); refresh(true); }
   else if (a === 'page') { st.page = Number(v); st.view = 'inside'; refresh(true); }
+  else if (a === 'clearphotos') { st.photos = []; refresh(true); }
   else if (a === 'symbol') {
     const keys = [...st.name.replace(/\s+/g, '')];
     if (keys.length >= 10) { toast('A Clicky fits up to 10 keys'); return; }

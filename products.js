@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261209-2';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261210-1';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -724,12 +724,63 @@ const doriee = {
 
 // Drawing pieces shared with flat-design.js, so the JPG matches the preview.
 export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf };
-export const PRODUCTS = { clicker, name: nameKey, plate, doriee, book, bag, nfc };
+// ── portrait keychain: the customer sends a photo, we draw it as a flat, full-colour keychain ──
+const PORTRAIT_ART = 'photos/portrait-art.png';
+const portrait = {
+  id: 'portrait', title: 'Portrait keychain', tile: '#FFD3B0', stageClass: 'tall', custom3d: true, tiltX: 8,
+  icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.5-4.6 3.8-7 8-7s7.5 2.4 8 7"/><path d="M12 1.5v2"/>',
+  h1: 'Your face, as a keychain', lede: 'Send us a photo and we draw it as a full-colour cartoon keychain. Just you, or two of you together.',
+  from: tk(PRICES.portrait),
+  nameField: null,
+  init: (name) => ({ name, people: 1, photos: [], pages: 2, details: '' }),
+  preview(st, thumb = false) {
+    const pics = (st.photos || []).slice(0, 2);
+    if (thumb || !pics.length) {
+      return `<div style="position:relative;margin-top:${thumb ? 0 : 6}px"><img src="${PORTRAIT_ART}" alt="Example portrait keychain" width="${thumb ? 150 : 216}" height="${thumb ? 187 : 270}" style="display:block;filter:drop-shadow(0 10px 14px rgba(20,20,20,.18))" draggable="false">
+</div>`;
+    }
+    // The customer's photo inside a keychain outline, so they can see roughly what they're ordering.
+    const w = 172, h = 196;
+    return `<div style="position:relative;width:${w + 16}px;margin-top:34px;filter:drop-shadow(0 10px 14px rgba(20,20,20,.18))">
+      <div style="position:absolute;left:50%;top:-26px;width:40px;height:40px;margin-left:-20px;border-radius:50%;background:#fff;border:3px solid #121212;display:flex;align-items:center;justify-content:center"><span style="width:12px;height:12px;border-radius:50%;border:3px solid #121212"></span></div>
+      <div style="position:relative;padding:8px;background:#fff;border:3px solid #121212;border-radius:44px 44px 30px 30px">
+        <div style="display:flex;gap:4px;width:${w - 6}px;height:${h}px;border-radius:36px 36px 22px 22px;overflow:hidden;background:#E4E2DB">
+          ${pics.map((u, i) => `<img src="${u}" alt="Your photo ${i + 1}" style="flex:1;min-width:0;height:100%;object-fit:cover" draggable="false">`).join('')}
+        </div></div>
+      <span class="chip" style="position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);white-space:nowrap">We redraw it as a cartoon</span>
+    </div>`;
+  },
+  chips: (st) => ({ bl: st.photos.length ? `${st.photos.length} photo${st.photos.length === 1 ? '' : 's'} added` : 'Example drawing' }),
+  options: (st) => `
+    ${choice('people', st.people, [{ v: 1, label: '1 person', sub: tk(PRICES.portrait) }, { v: 2, label: '2 people', sub: tk(PRICES.portraitTwo) }], 'grid2', 'How many people')}
+    <div>
+      <div class="field-head" style="margin-bottom:8px"><span class="label">Your photo${st.people === 2 ? 's' : ''}</span><span class="small muted">${st.photos.length}/2</span></div>
+      <div class="grid4">
+        ${st.photos.map((u, i) => `<span style="position:relative;border-radius:10px;overflow:hidden;aspect-ratio:3/4"><img src="${u}" alt="Photo ${i + 1}" style="width:100%;height:100%;object-fit:cover"></span>`).join('')}
+        ${st.photos.length < 2 ? `<label style="position:relative;aspect-ratio:3/4;border-radius:10px;border:2px dashed #CFCEC7;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:12px;font-weight:600">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add
+          <input type="file" accept="image/*" multiple data-photos style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}
+        ${st.photos.length ? `<button type="button" class="opt" data-act="clearphotos" style="aspect-ratio:3/4;font-size:12px">Clear</button>` : ''}
+      </div>
+      <p class="small muted" style="margin:8px 0 0">A clear, front-facing photo works best${st.people === 2 ? '. Both people can be in one photo, or add one photo each' : ''}. After ordering, send the same photo${st.people === 2 ? 's' : ''} to us on WhatsApp so we can draw ${st.people === 2 ? 'you both' : 'you'}.</p>
+    </div>
+    <label class="stack" style="gap:4px"><span class="label">Anything we should add? <span class="muted" style="font-weight:400">(optional)</span></span>
+      <input class="input" data-bind="details" maxlength="60" value="${esc(st.details || '')}" placeholder="e.g. Argentina jersey, glasses, pink flowers on the dress" autocomplete="off"></label>`,
+  lines: (st) => [[`Portrait keychain · ${st.people === 2 ? '2 people' : '1 person'}`, st.people === 2 ? PRICES.portraitTwo : PRICES.portrait]],
+  price: (st) => (st.people === 2 ? PRICES.portraitTwo : PRICES.portrait),
+  label: (st) => `Portrait keychain · ${st.people === 2 ? '2 people' : '1 person'}`,
+  spec: (st) => { const n = st.photos?.length || st.photoCount || 0; return `${n ? `${n} photo${n === 1 ? '' : 's'} chosen` : 'photo to send on WhatsApp'}${(st.details || '').trim() ? ` · "${st.details.trim()}"` : ''}`; },
+  check: () => '',
+  facts: [['Full colour', 'drawn from your photo'], ['1 or 2', 'people'], ['COD', 'bKash · Nagad']],
+};
+
+export const PRODUCTS = { clicker, name: nameKey, plate, doriee, book, portrait, bag, nfc };
 // Every product's price goes through charm(), and the breakdown shows the cut as its own line.
 for (const p of Object.values(PRODUCTS)) {
   const full = p.price.bind(p), parts = p.lines.bind(p);
   p.price = (st) => charm(full(st));
   p.lines = (st) => { const n = full(st), cut = n - charm(n); return cut ? [...parts(st), ['Special price', -cut]] : parts(st); };
 }
-export const ORDER = ['clicker', 'name', 'plate', 'doriee', 'book', 'bag', 'nfc'];
+// The backpack keyring stays in PRODUCTS so old orders and design links still open, but it isn't listed.
+export const ORDER = ['clicker', 'name', 'plate', 'doriee', 'book', 'portrait', 'nfc'];
 export { SHOP };

@@ -51,7 +51,9 @@ export const PRICES = {
   clickerFirstKeyBn: 200, // Bangla letters
   clickerExtraKey: 50, // every key after the first, symbols included
   clickerMaxKeys: 10,
-  bag: 250,
+  bag: 250, // backpack keyring (no longer listed in the shop)
+  portrait: 290, // portrait keychain, one person
+  portraitTwo: 390, // portrait keychain, two people
   bookBase: 350, // includes bookBasePages
   bookBasePages: 4,
   bookExtraPage: 25,
@@ -98,6 +100,7 @@ export const COLORS = [
 export const REAL_PHOTOS = {
   clicker: ['photos/clicker-2.jpg', 'photos/clicker-1.jpg'],
   bag: [],
+  portrait: ['photos/portrait-1.jpg'],
   book: [],
   nfc: ['photos/nfc-2.jpg', 'photos/nfc-1.jpg'],
   plate: [],
