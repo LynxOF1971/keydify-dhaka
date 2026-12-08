@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS } from './config.js?v=20261210-4';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-4';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261210-5';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-5';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -8,7 +8,7 @@ const glyphs = (t) => (SEG ? [...SEG.segment(t)].length : [...t].length);
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 
 // Customer photos saved in the shop's Google Drive (portrait keychains).
@@ -55,7 +55,11 @@ let homePid = 'clicker';
 let cart = store.get('ly-cart', []);
 // Bags saved before a price change pick up today's prices.
 cart.forEach((i) => { try { const n = PRODUCTS[i.pid]?.price({ ...PRODUCTS[i.pid].init(i.st?.name || ''), ...i.st }); if (Number.isFinite(n) && n > 0) i.unit = n; } catch {} });
-const saveCart = () => { store.set('ly-cart', cart); renderTopbar(); };
+// Portrait photos make the saved bag big. If the browser can't hold it, the bag is saved without them
+// (they stay in this visit's memory), so the rest of the bag is never lost.
+const saveCart = () => { if (!store.set('ly-cart', cart)) store.set('ly-cart', cart.map(({ pics, ...i }) => i)); renderTopbar(); };
+// A portrait whose photos couldn't be kept asks for them in WhatsApp instead.
+cart.forEach((i) => { if (i.pid === 'portrait' && !i.pics?.length && i.st?.photoCount) { i.st.photoCount = 0; i.spec = PRODUCTS.portrait.spec({ ...i.st, photos: [] }); } });
 const cartCount = () => cart.reduce((a, i) => a + i.qty, 0);
 
 const $app = document.getElementById('app');
@@ -146,11 +150,18 @@ function paint(pid, all) {
   }
   const undoButton = document.querySelector('#undo-bar .undo-chip');
   if (undoButton) undoButton.disabled = !UNDO[pid]?.length;
-  const lines = p.lines(st), price = p.price(st), err = st._tried ? p.check(st) : '';
+  const lines = p.lines(st), price = p.price(st), err = st._tried ? p.check(st) : '', cut = cutNote(pid, st);
   document.getElementById('summary').innerHTML = lines.map(([l, v]) => `<div class="row${v < 0 ? ' saving' : ''}"><span class="muted">${esc(l)}</span><span>${v === 0 ? 'Free' : v < 0 ? `−${tk(-v)}` : tk(v)}</span></div>`).join('')
-    + `<div class="row total"><span>Total</span><span>${tk(price)}</span></div>${err ? `<p class="error" role="alert">${esc(err)}</p>` : ''}`;
+    + `<div class="row total"><span>Total</span><span>${tk(price)}</span></div>${cut ? `<p class="note" role="status" style="margin:4px 0 0">${esc(cut)}</p>` : ''}${err ? `<p class="error" role="alert">${esc(err)}</p>` : ''}`;
   document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">${esc(p.title)}</p><p class="amount">${tk(price)}</p></div>
     <button type="button" class="cta" data-act="add">Add to bag</button>`;
+}
+// Clicky and Doriee hold up to 10 letters, but the name box on the start page takes 12. Say so when letters are left out.
+const LETTER_LIMIT = { clicker: [PRICES.clickerMaxKeys, 'A Clicky fits', 'keys'], doriee: [PRICES.dorieeMaxLetters, 'A Doriee fits', 'letter beads'] };
+function cutNote(pid, st) {
+  const lim = LETTER_LIMIT[pid]; if (!lim) return '';
+  const extra = glyphs(String(st.name || '').replace(/\s+/g, '')) - lim[0];
+  return extra > 0 ? `${lim[1]} ${lim[0]} ${lim[2]}, so the last ${extra === 1 ? 'letter is' : `${extra} letters are`} left out. Shorten the name to choose which ones.` : '';
 }
 const curPid = () => route.name === 'home' ? homePid : route.pid;
 const dockHTML = (p) => `<div class="dock" id="dock"><div class="stage ${p.stageClass || ''}" id="preview"></div><div id="undo-bar" class="undo-bar"><button type="button" class="undo-chip" data-act="undo" aria-label="Undo last customization" title="Undo last customization" disabled>${ICON.undo}<span>Undo</span></button></div></div>`;
@@ -249,7 +260,7 @@ function addToBag() {
     ...(pid === 'portrait' && photos?.length ? { pics: photos.filter((u) => u.startsWith('data:image/jpeg')) } : {}) });
   saveCart();
   st._tried = false;
-  toast('Added to bag');
+  toast(cutNote(pid, st) ? `Added with ${p.label(st).split(' · ').pop()} only` : 'Added to bag');
   location.hash = '#/bag';
 }
 
@@ -511,10 +522,37 @@ function logToSheet(row) {
 const waLink = (text) => `https://wa.me/${SHOP.whatsapp}?text=${encodeURIComponent(text)}`;
 
 // ── DESIGN VIEW (opened from the link in the WhatsApp order) ──
+// A design link comes from a customer's message, so it could be edited by hand. Only settings the product
+// really has get through, with the same type as its own, and without characters that could break the page.
+const FREE_TEXT = new Set(['name', 'text', 'link', 'backText', 'main', 'top', 'phone', 'details']);
+const cleanText = (v, free) => (free ? String(v).replace(/[<>"`]/g, '').slice(0, 300) : String(v).replace(/[<>"'`;(){}\\]/g, '').slice(0, 40));
+function cleanState(pid, s) {
+  const p = PRODUCTS[pid], src = s && typeof s === 'object' ? s : {};
+  const base = p.init(typeof src.name === 'string' ? cleanText(src.name, true) : '');
+  const want = {};
+  for (const [k, v] of Object.entries(src)) {
+    const type = k === 'sym' ? 'string' : typeof base[k];
+    if (k === 'photoIds') want.photoIds = (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && DRIVE_ID.test(x)).slice(0, 4);
+    else if (k === 'photoCount') want.photoCount = Math.max(0, Math.min(8, Math.floor(Number(v)) || 0));
+    else if (Array.isArray(base[k])) { if (Array.isArray(v)) want[k] = v.filter((x) => typeof x === 'string').slice(0, 12).map((x) => cleanText(x)); }
+    else if (type === 'string' && typeof v === 'string') want[k] = cleanText(v, FREE_TEXT.has(k));
+    else if (type === 'boolean' && typeof v === 'boolean') want[k] = v;
+    else if (type === 'number' && Number.isFinite(v)) want[k] = Math.max(0, Math.min(20, Math.round(v)));
+  }
+  if (pid === 'book' && 'pages' in want) want.pages = Math.max(PRICES.bookBasePages, Math.min(PRICES.bookMaxPages, want.pages));
+  if (pid === 'portrait' && 'people' in want) want.people = want.people === 2 ? 2 : 1;
+  // Keep each setting only if the product can still draw itself with it (an unknown colour or icon falls back to the default).
+  const draws = (t) => { try { p.preview({ ...t, photos: [] }); p.label(t); p.spec(t); return true; } catch { return false; } };
+  let st = { ...base };
+  for (const [k, v] of Object.entries(want)) { const t = { ...st, [k]: v }; if (draws(t)) st = t; }
+  if (pid === 'book') st.page = Math.min(st.page, st.pages - 1);
+  return st;
+}
 function renderView(code) {
   let data;
   try { data = JSON.parse(unb64u(code)); } catch { data = null; }
-  const items = (data?.items || []).filter((i) => PRODUCTS[i.p]);
+  const items = (Array.isArray(data?.items) ? data.items : []).filter((i) => i && Object.prototype.hasOwnProperty.call(PRODUCTS, i.p))
+    .map((i) => ({ p: i.p, s: cleanState(i.p, i.s), q: Math.max(1, Math.min(50, Math.floor(Number(i.q)) || 1)) }));
   if (!items.length) {
     $app.innerHTML = `<section class="pad stack" style="padding-top:40px;align-items:center;text-align:center">
       <h1 class="h1" style="font-size:28px">This design link is broken</h1><p class="lede">Ask the customer to send the order again.</p>
@@ -551,7 +589,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261210-4');
+    const { flatJPG } = await import('./flat-design.js?v=20261210-5');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';

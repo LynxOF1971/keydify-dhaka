@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261210-4';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261210-5';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -268,7 +268,7 @@ const clicker = {
     ${st.lang === 'bn' ? BN_NOTE : ''}`,
   lines(st) {
     const n = keysOf(st).length;
-    return n ? [[st.lang === 'bn' ? 'First key · বাংলা' : 'First key', firstKey(st)], [`${n - 1} more key${n === 2 ? '' : 's'} × ${tk(PRICES.clickerExtraKey)}`, (n - 1) * PRICES.clickerExtraKey]] : [];
+    return n ? [[st.lang === 'bn' ? 'First key · বাংলা' : 'First key', firstKey(st)], ...(n > 1 ? [[`${n - 1} more key${n === 2 ? '' : 's'} × ${tk(PRICES.clickerExtraKey)}`, (n - 1) * PRICES.clickerExtraKey]] : [])] : [];
   },
   price: (st) => { const n = keysOf(st).length; return n ? firstKey(st) + (n - 1) * PRICES.clickerExtraKey : 0; },
   label: (st) => `Clicky · ${keysOf(st).join('')}`,
@@ -739,6 +739,8 @@ const portrait = {
   from: tk(PRICES.portrait),
   nameField: null,
   init: (name) => ({ name, people: 1, photos: [], pages: 2, details: '' }),
+  // 1 person takes up to 2 photos: going back from "Multiple people" keeps only the first 2.
+  onSet(st, key) { if (key === 'people') st.photos = st.photos.slice(0, portraitMax(st)); },
   // Live preview: an example photo and an arrow on the left stay still (stageExtra), and the finished
   // keychain on the right turns like the other keychains.
   preview: (st, thumb = false) => { const art = (PORTRAIT_EX[st.people] || PORTRAIT_EX[1])[1]; return thumb
