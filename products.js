@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261210-13';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261210-14';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -864,5 +864,5 @@ for (const p of Object.values(PRODUCTS)) {
   p.lines = (st) => { const n = full(st), cut = n - charm(n); return cut ? [...parts(st), ['Special price', -cut]] : parts(st); };
 }
 // The backpack keyring stays in PRODUCTS so old orders and design links still open, but it isn't listed.
-export const ORDER = ['clicker', 'name', 'plate', 'doriee', 'book', 'portrait', 'custom', 'nfc'];
+export const ORDER = ['name', 'clicker', 'plate', 'doriee', 'book', 'portrait', 'custom', 'nfc'];
 export { SHOP };
