@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261210-8';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-8';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261210-9';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-9';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -597,7 +597,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261210-8');
+    const { flatJPG } = await import('./flat-design.js?v=20261210-9');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';

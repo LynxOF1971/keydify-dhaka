@@ -244,11 +244,11 @@ footer.site a { color: var(--muted); }
 
 /* Preview stays on screen while customizing */
 .dock { position: sticky; top: 64px; z-index: 10; background: var(--ground); }
-.dock .stage { height: 260px; border-radius:24px 24px 0 0; }
+.dock .stage { height: 220px; border-radius:24px 24px 0 0; }
 .dock .stage.tall { height: 300px; }
 .dock.stuck { box-shadow: 0 10px 16px -12px rgba(0,0,0,.25); }
 @media (max-height: 700px) {
-  .dock .stage { height: 220px; }
+  .dock .stage { height: 190px; }
   .dock .stage.tall { height: 250px; }
   .dock .stage > .pv { transform: scale(.85); }
 }
