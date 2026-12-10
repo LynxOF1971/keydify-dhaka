@@ -54,6 +54,7 @@ export const PRICES = {
   bag: 250, // backpack keyring (no longer listed in the shop)
   portrait: 290, // portrait keychain, one person
   portraitTwo: 390, // portrait keychain, multiple people
+  custom: 250, // custom design keychain: fixed price, we design it from the customer's idea
   bookBase: 350, // includes bookBasePages
   bookBasePages: 4,
   bookExtraPage: 25,

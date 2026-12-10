@@ -3,9 +3,9 @@
 // Loaded only when someone presses "Download JPG" on the order design page.
 import * as hb from './vendor/hb.js';
 import Clip from './vendor/clipper.js';
-import { KIT } from './products.js?v=20261210-5';
+import { KIT } from './products.js?v=20261210-8';
 
-const { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf } = KIT;
+const { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf, plainName } = KIT;
 
 // Print rules, in mm (0.4 mm nozzle).
 const HOLE_R = 2.25, TAB_R = 5;          // 4.5 mm hole with 2.75 mm of plastic around it
@@ -206,17 +206,21 @@ function sturdy(p) {
 }
 const reversed = (paths, w) => paths.map((p) => p.map(({ X, Y }) => ({ X: Math.round(w * K) - X, Y })).reverse());
 
-// ── name keychain ──
-function nameAt(st, polys, s) {
-  const f = F(st.font), raw = st.name.trim(), cut = st.style === 'cut';
-  const syms = symsOf(st), fitText = raw + 'MM'.repeat(syms.start.length + syms.end.length);
-  const size = (cut ? fit(fitText, 230, f.wf, 60, 22) : fit(fitText, 210, f.wf, 48, 20)) * s;
-  let text = place(polys, size);
-  // Same placement as the preview: each symbol is a box .85 em wide with .12 em either side, centred on the line.
-  const S = size * .85, gap = size * .12, y = -.37 * size - S / 2, art = [];
+// The name with its symbols before and after it. Same placement as the preview: each symbol is a box
+// .85 em wide with .12 em either side, centred on the line.
+function placeSyms(polys, size, syms) {
+  const text = place(polys, size), S = size * .85, gap = size * .12, y = -.37 * size - S / 2, art = [];
   syms.start.slice().reverse().forEach((c, k) => art.push(...symbol(c, -gap - S - k * (S + 2 * gap), y, S)));
   syms.end.forEach((c, k) => art.push(...symbol(c, polys.advance * size + gap + k * (S + 2 * gap), y, S)));
-  if (art.length) text = union(text, art);
+  return art.length ? union(text, art) : text;
+}
+const symText = (st) => { const s = symsOf(st); return plainName(st.name) + 'MM'.repeat(s.start.length + s.end.length); };
+
+// ── name keychain ──
+function nameAt(st, polys, s) {
+  const f = F(st.font), cut = st.style === 'cut', fitText = symText(st);
+  const size = (cut ? fit(fitText, 230, f.wf, 60, 22) : fit(fitText, 210, f.wf, 48, 20)) * s;
+  const text = placeSyms(polys, size, symsOf(st));
   const b = bounds(text);
   let body, hx;
   if (cut) {
@@ -247,9 +251,9 @@ const finish = (body, [x, y]) => {
 };
 
 async function nameDesign(st, width) {
-  const polys = outline(st.name.trim(), await stack(st.font));
+  const polys = outline(plainName(st.name), await stack(st.font));
   const auto = !width;
-  width ||= Math.min(110, Math.max(50, (st.name.length + (symsOf(st).start.length + symsOf(st).end.length) * 1.8) * 7.5 + 22)); // same estimate the shop page shows
+  width ||= Math.min(110, Math.max(50, (plainName(st.name).length + (symsOf(st).start.length + symsOf(st).end.length) * 1.8) * 7.5 + 22)); // same estimate the shop page shows
   const measure = (s) => { const d = nameAt(st, polys, s); return { ...d, w: bounds(union(d.body, circle(...d.hole, TAB_R))).w }; };
   let lo = .02, hi = 3;
   for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2, d = measure(m); if (d.w > width || (auto && d.letterH > MAX_LETTER_H)) hi = m; else lo = m; }
@@ -259,14 +263,14 @@ async function nameDesign(st, width) {
 
 // ── NFC keychain ──
 async function nfcDesign(st, width) {
-  const raw = st.name.trim(), solid = PLATFORM_SOLID[st.platform], mark = PLATFORM_ICON[st.platform];
+  const raw = plainName(st.name), syms = symsOf(st), fitText = symText(st), solid = PLATFORM_SOLID[st.platform], mark = PLATFORM_ICON[st.platform];
   if (st.shape === 'tag') {
     const s = ((width || NFC_TAG_W) - TAB_R - 2) / 236, f = F(st.font), px = (v) => v * s;
     const body = box(0, 0, px(236), px(74), px(7)), polys = outline(raw, await stack(st.font));
     const x0 = Math.max(px(8), HOLE_R - 2 + 1.5), x1 = px(166), swooshH = st.swoosh ? px(11) : 0, roomW = x1 - x0, roomH = px(74) - 4 - swooshH;
-    let size = px(fit(raw, 236 - 60 - 22, f.wf, 54, 16)), b = bounds(place(polys, size));
+    let size = px(fit(fitText, 236 - 60 - 22, f.wf, 54, 16)), b = bounds(placeSyms(polys, size, syms));
     size *= Math.min(1, roomW / b.w, roomH / b.h);
-    let text = sturdy(centre(place(polys, size), (x0 + x1) / 2, px(37) - swooshH / 2));
+    let text = sturdy(centre(placeSyms(polys, size, syms), (x0 + x1) / 2, px(37) - swooshH / 2));
     if (st.swoosh) {
       const w = Math.min(roomW, px(Math.min(140, 34 + [...raw].length * 15))), tb = bounds(text);
       const sw = flatten('M3 9 C40 1 110 1 147 5 C110 4 45 6 3 11 Z').map((q) => q.pts.map(([x, y]) => [x / 150 * w, y * s * .8]));
@@ -280,9 +284,9 @@ async function nfcDesign(st, width) {
   const sh = SHAPES[st.shape] || SHAPES.card, s = width ? width / sh.w : NFC_SHAPE_SCALE, px = (v) => v * s, W = px(sh.w), H = px(sh.h);
   const body = box(0, 0, W, H, sh.r.endsWith('%') ? W / 2 : px(parseFloat(sh.r))), hc = px(sh.hole + 8);
   const polys = outline(raw, await stack('fredoka'));
-  let size = px(fit(raw, sh.w - 40, .6, 28, 13));
-  size *= Math.min(1, px(sh.w - 34) / bounds(place(polys, size)).w);
-  const text = sturdy(place(polys, size)), th = bounds(text).h, top = (H - px(56) - px(10) - th) / 2;
+  let size = px(fit(fitText, sh.w - 40, .6, 28, 13));
+  size *= Math.min(1, px(sh.w - 34) / bounds(placeSyms(polys, size, syms)).w);
+  const text = sturdy(placeSyms(polys, size, syms)), th = bounds(text).h, top = (H - px(56) - px(10) - th) / 2;
   const waves = px(24) * 1.6; // the preview's waves are too fine to print, so they're drawn larger
   const art = union(
     icon(mark, W / 2 - px(28), top, px(56), Math.max(MIN_LINE, 1.8 / 24 * px(56))),

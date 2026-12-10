@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261210-5';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-5';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261210-8';
+import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-8';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -11,7 +11,8 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 
-// Customer photos saved in the shop's Google Drive (portrait keychains).
+// Customer photos saved in the shop's Google Drive (portrait and custom design keychains).
+const PHOTO_PIDS = ['portrait', 'custom'];
 const DRIVE_ID = /^[\w-]{20,80}$/;
 const drivePic = (id, w = 1200) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
 
@@ -58,8 +59,8 @@ cart.forEach((i) => { try { const n = PRODUCTS[i.pid]?.price({ ...PRODUCTS[i.pid
 // Portrait photos make the saved bag big. If the browser can't hold it, the bag is saved without them
 // (they stay in this visit's memory), so the rest of the bag is never lost.
 const saveCart = () => { if (!store.set('ly-cart', cart)) store.set('ly-cart', cart.map(({ pics, ...i }) => i)); renderTopbar(); };
-// A portrait whose photos couldn't be kept asks for them in WhatsApp instead.
-cart.forEach((i) => { if (i.pid === 'portrait' && !i.pics?.length && i.st?.photoCount) { i.st.photoCount = 0; i.spec = PRODUCTS.portrait.spec({ ...i.st, photos: [] }); } });
+// A portrait or custom design whose photos couldn't be kept asks for them in WhatsApp instead.
+cart.forEach((i) => { if (PHOTO_PIDS.includes(i.pid) && !i.pics?.length && i.st?.photoCount) { i.st.photoCount = 0; i.spec = PRODUCTS[i.pid].spec({ ...i.st, photos: [] }); } });
 const cartCount = () => cart.reduce((a, i) => a + i.qty, 0);
 
 const $app = document.getElementById('app');
@@ -257,7 +258,7 @@ function addToBag() {
   const { photos, _tried, tapped, page, ...rest } = st;
   const saved = { ...rest, photos: [], view: pid === 'book' ? 'cover' : rest.view, photoCount: photos ? photos.length : 0 };
   cart.push({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pid, st: saved, label: p.label(st), spec: p.spec(st), unit: p.price(st), qty: 1,
-    ...(pid === 'portrait' && photos?.length ? { pics: photos.filter((u) => u.startsWith('data:image/jpeg')) } : {}) });
+    ...(PHOTO_PIDS.includes(pid) && photos?.length ? { pics: photos.filter((u) => u.startsWith('data:image/jpeg')) } : {}) });
   saveCart();
   st._tried = false;
   toast(cutNote(pid, st) ? `Added with ${p.label(st).split(' · ').pop()} only` : 'Added to bag');
@@ -457,7 +458,7 @@ async function placeOrder() {
   const photos = cart.filter((i) => i.pid === 'book').reduce((a, i) => a + i.st.pages * i.qty, 0);
   // Upload portrait photos before WhatsApp opens, so their links go in the message. A blank tab is
   // opened first, while we still have the tap, so the browser doesn't block it afterwards.
-  const withPics = cart.filter((i) => i.pid === 'portrait' && i.pics?.length);
+  const withPics = cart.filter((i) => PHOTO_PIDS.includes(i.pid) && i.pics?.length);
   let tab = null, picLinks = [];
   if (withPics.length) {
     placing = true;
@@ -471,7 +472,9 @@ async function placeOrder() {
     placing = false;
   }
   const linkOf = (i) => { const k = withPics.indexOf(i); return k < 0 ? [] : picLinks[k].filter(Boolean).map((r) => r.url); };
+  // Photos still to come in the chat: every portrait without uploaded photos, and custom designs whose pictures didn't upload.
   const portraits = cart.filter((i) => i.pid === 'portrait' && !linkOf(i).length).length;
+  const customPics = cart.filter((i) => i.pid === 'custom' && i.pics?.length && !linkOf(i).length).length;
   const lines = [
     `New order ${id}`, '',
     ...cart.map((i, n) => `${n + 1}) ${i.label}\n   ${i.spec}\n   ${i.qty} × ${tk(i.unit)} = ${tk(i.unit * i.qty)}${linkOf(i).map((u, k) => `\n   📷 Photo ${k + 1}: ${u}`).join('')}`),
@@ -485,8 +488,9 @@ async function placeOrder() {
     '', `See my design (3D preview):`, designLink(id),
     ...(photos ? ['', `I will send ${photos} photo${photos === 1 ? '' : 's'} for the photobook in this chat.`] : []),
     ...(portraits ? ['', `I will send the photo${portraits > 1 ? 's' : ''} for the portrait keychain${portraits > 1 ? 's' : ''} in this chat.`] : []),
+    ...(customPics ? ['', `I will send the pictures for my custom design in this chat.`] : []),
   ];
-  const order = { id, text: lines.join('\n'), total: t.total, photos, portraits, at: d.toISOString() };
+  const order = { id, text: lines.join('\n'), total: t.total, photos, portraits, customPics, at: d.toISOString() };
   logToSheet({
     id, name: form.name.trim(), phone: form.phone.trim(), address: form.address.trim(),
     area: form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka',
@@ -524,7 +528,7 @@ const waLink = (text) => `https://wa.me/${SHOP.whatsapp}?text=${encodeURICompone
 // ── DESIGN VIEW (opened from the link in the WhatsApp order) ──
 // A design link comes from a customer's message, so it could be edited by hand. Only settings the product
 // really has get through, with the same type as its own, and without characters that could break the page.
-const FREE_TEXT = new Set(['name', 'text', 'link', 'backText', 'main', 'top', 'phone', 'details']);
+const FREE_TEXT = new Set(['name', 'text', 'link', 'backText', 'main', 'top', 'phone', 'details', 'idea']);
 const cleanText = (v, free) => (free ? String(v).replace(/[<>"`]/g, '').slice(0, 300) : String(v).replace(/[<>"'`;(){}\\]/g, '').slice(0, 40));
 function cleanState(pid, s) {
   const p = PRODUCTS[pid], src = s && typeof s === 'object' ? s : {};
@@ -541,6 +545,7 @@ function cleanState(pid, s) {
   }
   if (pid === 'book' && 'pages' in want) want.pages = Math.max(PRICES.bookBasePages, Math.min(PRICES.bookMaxPages, want.pages));
   if (pid === 'portrait' && 'people' in want) want.people = want.people === 2 ? 2 : 1;
+  if (pid === 'custom' && 'ex' in want) want.ex = Math.min(2, want.ex);
   // Keep each setting only if the product can still draw itself with it (an unknown colour or icon falls back to the default).
   const draws = (t) => { try { p.preview({ ...t, photos: [] }); p.label(t); p.spec(t); return true; } catch { return false; } };
   let st = { ...base };
@@ -569,14 +574,17 @@ function renderView(code) {
       return `<section class="stack" style="gap:8px;margin-top:18px">
         <div class="stage ${p.stageClass || ''}" inert><span class="chip live">${n + 1} · ${esc(p.title)}</span>${p.preview(st)}</div>
         <div class="card tight" style="margin-top:0"><p style="margin:0;font-weight:600">${esc(p.label(st))} × ${i.q || 1}</p><p class="small muted" style="margin:0">${esc(p.spec(st))}</p></div>
-        ${i.p === 'portrait' && Array.isArray(i.s.photoIds) && i.s.photoIds.some((x) => DRIVE_ID.test(x)) ? `<div class="card tight" style="margin-top:0"><p style="margin:0 0 8px;font-weight:600">Customer photo${i.s.photoIds.length > 1 ? 's' : ''} to draw from</p>
-          <div class="grid2">${i.s.photoIds.filter((x) => DRIVE_ID.test(x)).map((x, k) => `<a href="https://drive.google.com/file/d/${encodeURIComponent(x)}/view" target="_blank" rel="noopener" style="display:block;border-radius:12px;overflow:hidden;background:#E4E2DB"><img src="${drivePic(x)}" alt="Customer photo ${k + 1}" loading="lazy" style="display:block;width:100%;height:auto"></a>`).join('')}</div>
+        ${PHOTO_PIDS.includes(i.p) && Array.isArray(i.s.photoIds) && i.s.photoIds.some((x) => DRIVE_ID.test(x)) ? `<div class="card tight" style="margin-top:0"><p style="margin:0 0 8px;font-weight:600">${i.p === 'custom' ? `Customer picture${i.s.photoIds.length > 1 ? 's' : ''} for the design` : `Customer photo${i.s.photoIds.length > 1 ? 's' : ''} to draw from`}</p>
+          <div class="grid2">${i.s.photoIds.filter((x) => DRIVE_ID.test(x)).map((x, k) => `<a href="https://drive.google.com/file/d/${encodeURIComponent(x)}/view" target="_blank" rel="noopener" style="display:block;border-radius:12px;overflow:hidden;background:#E4E2DB"><img src="${drivePic(x)}" data-drive alt="Customer photo ${k + 1}" loading="lazy" referrerpolicy="no-referrer" style="display:block;width:100%;height:auto"></a>`).join('')}</div>
           <p class="small muted" style="margin:8px 0 0">Tap a photo to open the full size in Google Drive.</p></div>` : ''}
         ${JPG_ITEMS.includes(i.p) ? jpgCard(n, st, i.p) : ''}
       </section>`;
     }).join('')}
     <div style="height:24px"></div>`;
   $app.querySelectorAll('[data-jpg]').forEach((b) => b.addEventListener('click', () => saveJPG(b, items[+b.dataset.n], data.id)));
+  // Drive needs a moment to make the preview of a just-uploaded photo, so a failed one is tried again.
+  $app.querySelectorAll('img[data-drive]').forEach((im) => { let tries = 0;
+    im.addEventListener('error', () => { if (tries++ < 6) setTimeout(() => { im.src = im.src.replace(/&r=\d+$/, '') + '&r=' + tries; }, 4000); }); });
 }
 // Flat print picture for name, NFC, number plate and backpack keychains (see flat-design.js).
 const JPG_ITEMS = ['name', 'nfc', 'plate', 'bag'];
@@ -589,7 +597,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261210-5');
+    const { flatJPG } = await import('./flat-design.js?v=20261210-8');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -614,6 +622,7 @@ function renderDone() {
       <p class="lede">Order <b>${esc(o.id)}</b> · ${tk(o.total)}<br>Your order and design are typed in WhatsApp. Press <b>send</b> there, and we'll reply to confirm before printing.</p>
       ${o.photos ? `<p class="note" style="margin:0;text-align:left">In the same chat, send your <b>${o.photos} photobook photo${o.photos === 1 ? '' : 's'}</b>.</p>` : ''}
       ${o.portraits ? `<p class="note" style="margin:0;text-align:left">In the same chat, send the <b>photo for your portrait keychain</b> so we can draw it.</p>` : ''}
+      ${o.customPics ? `<p class="note" style="margin:0;text-align:left">In the same chat, send the <b>pictures for your custom design</b>.</p>` : ''}
       <a class="cta wide" href="${wa}" target="_blank" rel="noopener" style="background:#25D366">WhatsApp didn't open? Tap here</a>
       <button type="button" class="cta wide ghost" data-act="shop">Shop more products</button>
     </section>
@@ -787,8 +796,8 @@ $app.addEventListener('input', (ev) => {
 $app.addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.dataset.toggle) { rememberUndo(curPid()); undoField = null; const st = curState(); st[el.dataset.toggle] = el.checked; PRODUCTS[curPid()]?.onSet?.(st, el.dataset.toggle); refresh(true); }
-  if (el.hasAttribute('data-photos') && curPid() === 'portrait') {
-    const st = curState(), max = st.people === 2 ? 4 : 2, files = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).slice(0, max - st.photos.length);
+  if (el.hasAttribute('data-photos') && PRODUCTS[curPid()].photoMax) {
+    const st = curState(), max = PRODUCTS[curPid()].photoMax(st), files = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).slice(0, max - st.photos.length);
     Promise.all(files.map(shrinkPhoto)).then((urls) => { st.photos = st.photos.concat(urls.filter(Boolean)).slice(0, max); refresh(true); });
     return;
   }

@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261210-5';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261210-8';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -181,13 +181,33 @@ const HAS_BN = /[\u0980-\u09FF]/, HAS_EN = /[A-Za-z]/;
 // Symbols on a name keychain: up to NAME_SYMBOLS in all, each before or after the name.
 // Older orders saved one symbol as `sym` + `symPos`, so those are read too.
 const NAME_SYMBOLS = 4;
-export const symsOf = (st) => {
+// Symbols picked on the name keychain page.
+const pickedSyms = (st) => {
   const ok = (l) => (Array.isArray(l) ? l : []).filter((c) => SYMBOLS[c]);
   // An old single symbol wins: adding or removing a symbol turns it into the lists and clears it.
   if (SYMBOLS[st.sym]) return st.symPos === 'start' ? { start: [st.sym], end: [] } : { start: [], end: [st.sym] };
   return { start: ok(st.symStart), end: ok(st.symEnd) };
 };
+// Symbol keys added on a Clicky travel in the shared name as characters (Jisan✿). Other keychains read
+// them back out: symbols before the first letter go before the name, the rest after it.
+const typedSyms = (name) => {
+  const ch = letters(String(name || '')), first = ch.findIndex((c) => !SYMBOLS[c] && c.trim()), start = [], end = [];
+  ch.forEach((c, i) => { if (SYMBOLS[c]) (first < 0 || i < first ? start : end).push(c); });
+  return { start, end };
+};
+// The name without symbol characters: the letters that are printed as text.
+export const plainName = (name) => letters(String(name || '')).filter((c) => !SYMBOLS[c]).join('').replace(/\s{2,}/g, ' ').trim();
+// Every symbol on the keychain: typed in the name and picked on the page. These are drawn, printed and charged.
+export const symsOf = (st) => {
+  const own = pickedSyms(st), typed = typedSyms(st.name);
+  return { start: [...typed.start, ...own.start], end: [...own.end, ...typed.end] };
+};
 const symCount = (st) => { const s = symsOf(st); return s.start.length + s.end.length; };
+const symLine = (st) => (symCount(st) ? [[symCount(st) === 1 ? `${symNames([...symsOf(st).start, ...symsOf(st).end])} symbol` : `${symCount(st)} symbols${PRICES.nameSymbol ? ` × ${tk(PRICES.nameSymbol)}` : ''}`, symCount(st) * PRICES.nameSymbol]] : []);
+const pickedCount = (st) => { const s = pickedSyms(st); return s.start.length + s.end.length; };
+// Symbols that came in the name box: say they are counted, and how to remove them.
+const typedNote = (st) => { const t = typedSyms(st.name), n = t.start.length + t.end.length;
+  return n ? `<p class="small muted" style="margin:8px 0 0">${n === 1 ? `The ${SYMBOLS[[...t.start, ...t.end][0]].label.toLowerCase()} symbol in your name is` : `The ${n} symbols in your name are`} printed as ${n === 1 ? 'a symbol' : 'symbols'}, ${tk(PRICES.nameSymbol)} each. Delete ${n === 1 ? 'it' : 'them'} from the name box to remove ${n === 1 ? 'it' : 'them'}.</p>` : ''; };
 const symNames = (l) => l.map((c) => SYMBOLS[c].label).join(', ');
 const firstKey = (st) => st.lang === 'bn' ? PRICES.clickerFirstKeyBn : PRICES.clickerFirstKey;
 const keysOf = (st) => letters(st.name.replace(/\s+/g, '').toUpperCase()).slice(0, PRICES.clickerMaxKeys);
@@ -435,7 +455,11 @@ const nfc = {
   init: (name) => ({ name, platform: 'fb', link: '', shape: 'tag', tag: 'black', ink: 'white', box: 'blue', font: HAS_BN.test(name) ? 'baloo' : 'fredoka', swoosh: false, tapped: false, backOn: false, backText: '' }),
   back: (st) => backFace(st, C(st.ink)),
   preview(st) {
-    const sh = SHAPES[st.shape], a = C(st.tag), b = C(st.ink), raw = st.name.trim() || 'Jisan';
+    const sh = SHAPES[st.shape], a = C(st.tag), b = C(st.ink), raw = plainName(st.name) || (symCount(st) ? '' : 'Jisan');
+    // Symbols from the name sit before and after it, each about as wide as two letters (same as the name keychain).
+    const syms = symsOf(st), fitText = raw + 'MM'.repeat(symCount(st));
+    const withSyms = (size, ink) => { const one = (c) => `<span style="display:inline-flex;vertical-align:middle;margin:0 ${Math.round(size * .12)}px">${symSVG(c, ink, a, Math.round(size * .85))}</span>`;
+      return syms.start.map(one).join('') + esc(raw) + syms.end.map(one).join(''); };
     const pf = PLATFORMS[st.platform], target = pf.url(st.link.trim() || (['ig', 'tt'].includes(st.platform) ? raw.toLowerCase().replace(/\s+/g, '') : pf.hint));
     // A phone comes down, touches the keychain, the "open link" card pops up on its screen, then it lifts off.
     const pfIcon = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PLATFORM_ICON[st.platform]}</svg>`;
@@ -453,7 +477,7 @@ const nfc = {
       // Proportions from the printed tags: about 3.2 : 1, the name filling the height,
       // a near full-height icon box on the right, and a tab with a chain on the left.
       const box = C(st.box), glyph = LIGHT.includes(st.box) ? '#1C1C1C' : '#FFFFFF', f = F(st.font);
-      const W = 236, H = 74, bx = 60, size = fit(raw, W - bx - 22, f.wf, 54, 16);
+      const W = 236, H = 74, bx = 60, size = fit(fitText, W - bx - 22, f.wf, 54, 16);
       const solid = PLATFORM_SOLID[st.platform];
       const icon = solid ? `<svg width="50" height="50" viewBox="0 0 24 24" fill="${glyph}" aria-hidden="true" style="margin:0 -6px -4px 0">${solid}</svg>`
         : `<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="${glyph}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PLATFORM_ICON[st.platform]}</svg>`;
@@ -462,7 +486,7 @@ const nfc = {
         <div style="position:relative;width:22px;height:24px;margin-right:-3px;border-radius:12px 0 0 12px;background:${a};filter:${soft(a)}"><span style="position:absolute;left:5px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#E7E6E0;box-shadow:inset 0 1px 2px rgba(0,0,0,.35)"></span></div>
         <div style="width:${W}px;height:${H}px;border-radius:7px;background:${a};filter:${soft(a)};display:flex;align-items:center;gap:4px;padding:0 6px 0 8px">
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
-            <span style="font-family:${f.family};font-weight:${f.weight};font-size:${size}px;line-height:1.05;color:${b};white-space:nowrap;filter:${front(b)}">${esc(raw)}</span>
+            <span style="font-family:${f.family};font-weight:${f.weight};font-size:${size}px;line-height:1.05;color:${b};white-space:nowrap;filter:${front(b)}">${withSyms(size, b)}</span>
             ${st.swoosh ? `<svg width="${Math.min(140, 34 + [...raw].length * 15)}" height="10" viewBox="0 0 150 12" preserveAspectRatio="none" aria-hidden="true" style="margin-top:-1px;filter:${front(b)}"><path d="M3 9 C40 1 110 1 147 5 C110 4 45 6 3 11 Z" fill="${b}"/></svg>` : ''}
           </div>
           <div style="width:${bx}px;height:${bx}px;flex:none;border-radius:5px;background:${box};box-shadow:inset 0 -3px 0 ${shade(box, .8)};display:flex;align-items:${solid ? 'flex-end' : 'center'};justify-content:${solid ? 'flex-end' : 'center'};overflow:hidden">${icon}</div>
@@ -472,7 +496,7 @@ const nfc = {
         <span style="position:absolute;top:${sh.hole}px;left:${sh.hole}px;width:16px;height:16px;border-radius:50%;background:#E7E6E0;box-shadow:inset 0 2px 3px rgba(0,0,0,.35)"></span>
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${b}" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="position:absolute;top:${sh.hole}px;right:${sh.hole}px;opacity:.7">${NFC_WAVES}</svg>
         <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="${b}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PLATFORM_ICON[st.platform]}</svg>
-        <span style="font-family:'Fredoka','Baloo Da 2';font-weight:700;font-size:${fit(raw, sh.w - 40, .6, 28, 13)}px;line-height:1;color:${b};white-space:nowrap">${esc(raw)}</span>
+        <span style="font-family:'Fredoka','Baloo Da 2';font-weight:700;font-size:${fit(fitText, sh.w - 40, .6, 28, 13)}px;line-height:1;color:${b};white-space:nowrap">${withSyms(fit(fitText, sh.w - 40, .6, 28, 13), b)}</span>
       ${tapped}</div>`;
   },
   onSet(st, key) { if (key === 'platform') { st.link = ''; st.box = PLATFORM_BOX[st.platform]; } },
@@ -486,11 +510,11 @@ const nfc = {
     ${swatches('ink', st.ink, st.shape === 'tag' ? 'Name colour' : 'Icon &amp; name colour')}
     ${st.shape === 'tag' ? swatches('box', st.box, 'Icon box colour') : ''}
     ${backOpt(st)}`,
-  lines: (st) => [['Name keychain', PRICES.name], ['NFC chip', PRICES.nfc], ...backLine(st)],
-  price: (st) => PRICES.name + PRICES.nfc + backPrice(st),
-  label: (st) => `NFC keychain · ${st.name.trim()}`,
-  spec: (st) => `${SHAPES[st.shape].label} · ${N(st.tag)} + ${N(st.ink)}${st.shape === 'tag' ? ` · ${F(st.font).label} font${st.swoosh ? ' + swoosh' : ''} · ${N(st.box)} icon box` : ''} · ${nfcSpec(st)}${backSpec(st)}`,
-  check: (st) => !st.name.trim() ? 'Type a name for the keychain.' : !st.link.trim() ? `Add the ${PLATFORMS[st.platform].field.toLowerCase()} it should open.` : backCheck(st),
+  lines: (st) => [['Name keychain', PRICES.name], ...symLine(st), ['NFC chip', PRICES.nfc], ...backLine(st)],
+  price: (st) => PRICES.name + symCount(st) * PRICES.nameSymbol + PRICES.nfc + backPrice(st),
+  label: (st) => { const s = symsOf(st); return `NFC keychain · ${[s.start.join(''), plainName(st.name), s.end.join('')].filter(Boolean).join(' ')}`; },
+  spec: (st) => `${SHAPES[st.shape].label}${symCount(st) ? ` · symbols: ${symNames([...symsOf(st).start, ...symsOf(st).end])}` : ''} · ${N(st.tag)} + ${N(st.ink)}${st.shape === 'tag' ? ` · ${F(st.font).label} font${st.swoosh ? ' + swoosh' : ''} · ${N(st.box)} icon box` : ''} · ${nfcSpec(st)}${backSpec(st)}`,
+  check: (st) => !plainName(st.name) ? 'Type a name for the keychain.' : !st.link.trim() ? `Add the ${PLATFORMS[st.platform].field.toLowerCase()} it should open.` : backCheck(st),
   facts: [['No app', 'needed to tap'], ['2–3 days', 'printing'], ['COD', 'bKash · Nagad']],
 };
 
@@ -563,7 +587,7 @@ const nameKey = {
   init: (name) => ({ name, style: 'cut', font: HAS_BN.test(name) ? 'baloo' : 'fredoka', base: 'sky', text: 'yellow', view: 'tilt', nfc: false, platform: 'ig', link: '', backOn: false, backText: '', symStart: [], symEnd: [], symPos: 'end' }),
   back: (st) => backFace(st, C(st.text)),
   preview(st) {
-    const f = F(st.font), raw = st.name.trim() || 'Jisan', a = C(st.base), b = C(st.text), syms = symsOf(st);
+    const f = F(st.font), raw = plainName(st.name) || (symCount(st) ? '' : 'Jisan'), a = C(st.base), b = C(st.text), syms = symsOf(st);
     // Each symbol sits in the line like one more letter (about 1.8 letters wide), before or after the name.
     const fitText = raw + 'MM'.repeat(syms.start.length + syms.end.length);
     const line = (size, ink, under) => syms.start.map((c) => one(c, size, ink, under)).join('') + esc(raw) + syms.end.map((c) => one(c, size, ink, under)).join('');
@@ -593,34 +617,34 @@ const nameKey = {
   // Symbol buttons: add to the chosen side, remove one, or clear them all.
   act(st, a, v) {
     if (!['nsym', 'nsymdel', 'nsymclear'].includes(a)) return false;
-    const s = symsOf(st);
+    const s = pickedSyms(st);
     if (a === 'nsym') {
-      if (s.start.length + s.end.length >= NAME_SYMBOLS) { UI.toast?.(`Up to ${NAME_SYMBOLS} symbols fit on a name keychain`); return false; }
+      if (symCount(st) >= NAME_SYMBOLS) { UI.toast?.(`Up to ${NAME_SYMBOLS} symbols fit on a name keychain`); return false; }
       s[st.symPos === 'start' ? 'start' : 'end'].push(v);
     } else if (a === 'nsymdel') { const [side, k] = v.split(':'); s[side].splice(Number(k), 1); }
     else { s.start = []; s.end = []; }
     st.symStart = s.start; st.symEnd = s.end; delete st.sym;
     return true;
   },
-  chips: (st) => ({ bl: `≈ ${Math.min(11, Math.max(5, (st.name.length + symCount(st) * 1.8) * .75 + 2.2)).toFixed(1)} cm wide`, br: st.nfc ? 'NFC chip inside' : '' }),
+  chips: (st) => ({ bl: `≈ ${Math.min(11, Math.max(5, (plainName(st.name).length + symCount(st) * 1.8) * .75 + 2.2)).toFixed(1)} cm wide`, br: st.nfc ? 'NFC chip inside' : '' }),
   options: (st) => `
     ${choice('style', st.style, [{ v: 'cut', label: 'Name cut', sub: 'Base follows letters' }, { v: 'plate', label: 'Name plate', sub: 'Letters on a bar' }], 'grid2', 'Style')}
     ${fontChoice(st.font, ALL_FONTS)}
     <div><p class="group-title">Add symbols · <span>${PRICES.nameSymbol ? tk(PRICES.nameSymbol) + ' each' : 'Free'} · up to ${NAME_SYMBOLS}</span></p>
       ${choice('symPos', st.symPos === 'start' ? 'start' : 'end', [{ v: 'start', label: 'Before the name' }, { v: 'end', label: 'After the name' }], 'grid2')}
       <div class="symgrid" style="margin-top:8px">${Object.entries(SYMBOLS).map(([ch, y]) => `<button type="button" class="opt sym" data-act="nsym" data-val="${ch}" aria-label="Add ${y.label} ${st.symPos === 'start' ? 'before' : 'after'} the name">${symSVG(ch, '#E8202A', '#fff', 26)}<small>${y.label}</small></button>`).join('')}</div>
-      ${symCount(st) ? `<div class="symchosen">${['start', 'end'].map((side) => symsOf(st)[side].length ? `<span class="small muted">${side === 'start' ? 'Before' : 'After'}</span>${symsOf(st)[side].map((c, k) => `<button type="button" class="symchip" data-act="nsymdel" data-val="${side}:${k}" aria-label="Remove ${SYMBOLS[c].label}">${symSVG(c, '#E8202A', '#fff', 20)}<span aria-hidden="true">×</span></button>`).join('')}` : '').join('')}<button type="button" class="symclear" data-act="nsymclear">Clear all</button></div>` : ''}
+      ${typedNote(st)}${pickedCount(st) ? `<div class="symchosen">${['start', 'end'].map((side) => pickedSyms(st)[side].length ? `<span class="small muted">${side === 'start' ? 'Before' : 'After'}</span>${pickedSyms(st)[side].map((c, k) => `<button type="button" class="symchip" data-act="nsymdel" data-val="${side}:${k}" aria-label="Remove ${SYMBOLS[c].label}">${symSVG(c, '#E8202A', '#fff', 20)}<span aria-hidden="true">×</span></button>`).join('')}` : '').join('')}<button type="button" class="symclear" data-act="nsymclear">Clear all</button></div>` : ''}
     </div>
     ${swatches('base', st.base, 'Base')}
     ${swatches('text', st.text, symCount(st) ? 'Letters &amp; symbols' : 'Letters')}
     ${check('nfc', st.nfc, 'Add NFC chip', 'Phones tap it to open your Instagram, WhatsApp or link', '+' + tk(PRICES.nfc))}
     ${st.nfc ? nfcOptions(st) : ''}
     ${backOpt(st)}`,
-  lines: (st) => [['Name keychain', PRICES.name], ...(symCount(st) ? [[symCount(st) === 1 ? `${symNames([...symsOf(st).start, ...symsOf(st).end])} symbol` : `${symCount(st)} symbols${PRICES.nameSymbol ? ` × ${tk(PRICES.nameSymbol)}` : ''}`, symCount(st) * PRICES.nameSymbol]] : []), ...(st.nfc ? [['NFC chip', PRICES.nfc]] : []), ...backLine(st)],
+  lines: (st) => [['Name keychain', PRICES.name], ...symLine(st), ...(st.nfc ? [['NFC chip', PRICES.nfc]] : []), ...backLine(st)],
   price: (st) => PRICES.name + symCount(st) * PRICES.nameSymbol + (st.nfc ? PRICES.nfc : 0) + backPrice(st),
-  label: (st) => { const s = symsOf(st); return `Name keychain · ${[s.start.join(''), st.name.trim(), s.end.join('')].filter(Boolean).join(' ')}`; },
+  label: (st) => { const s = symsOf(st); return `Name keychain · ${[s.start.join(''), plainName(st.name), s.end.join('')].filter(Boolean).join(' ')}`; },
   spec: (st) => `${st.style === 'cut' ? 'Name cut' : 'Name plate'} · ${F(st.font).label} font${symsOf(st).start.length ? ` · before the name: ${symNames(symsOf(st).start)}` : ''}${symsOf(st).end.length ? ` · after the name: ${symNames(symsOf(st).end)}` : ''} · ${N(st.base)} base · ${N(st.text)} letters${st.nfc ? ' · ' + nfcSpec(st) : ''}${backSpec(st)}`,
-  check: (st) => !st.name.trim() ? 'Type a name.' : st.nfc && !st.link.trim() ? `Add the ${PLATFORMS[st.platform].field.toLowerCase()} for the NFC chip.` : backCheck(st),
+  check: (st) => !plainName(st.name) ? 'Type a name.' : st.nfc && !st.link.trim() ? `Add the ${PLATFORMS[st.platform].field.toLowerCase()} for the NFC chip.` : backCheck(st),
   facts: [['Raised', 'letters'], ['2–3 days', 'printing'], ['COD', 'bKash · Nagad']],
 };
 
@@ -710,9 +734,11 @@ const doriee = {
     ${st.beads === 'rainbow' ? '' : `${swatches('beadA', st.beadA || 'orange', 'Beads by the name')}${swatches('beadB', st.beadB || 'yellow', 'Beads by the charms')}`}
     ${swatches('cord', st.cord, 'Cord colour')}`,
   lines(st) {
-    const n = dorieeLetters(st).length, charms = st.charms.length;
+    // Clicky symbols in the name are beads too, at the letter price.
+    const all = dorieeLetters(st), sym = all.filter((c) => SYMBOLS[c]).length, n = all.length - sym, charms = st.charms.length;
     return [['Doriee cord & complimentary square beads', PRICES.dorieeBase],
       ...(n ? [[`${n} letter bead${n === 1 ? '' : 's'} × ${tk(PRICES.dorieeLetter)}`, n * PRICES.dorieeLetter]] : []),
+      ...(sym ? [[`${sym} symbol bead${sym === 1 ? '' : 's'} × ${tk(PRICES.dorieeLetter)}`, sym * PRICES.dorieeLetter]] : []),
       ...(charms ? [[`${charms} charm${charms === 1 ? '' : 's'} × ${tk(PRICES.dorieeCharm)}`, charms * PRICES.dorieeCharm]] : [])];
   },
   price: (st) => PRICES.dorieeBase + dorieeLetters(st).length * PRICES.dorieeLetter + st.charms.length * PRICES.dorieeCharm,
@@ -723,7 +749,7 @@ const doriee = {
 };
 
 // Drawing pieces shared with flat-design.js, so the JPG matches the preview.
-export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf };
+export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf, plainName };
 // ── portrait keychain: the customer sends a photo, we draw it as a flat, full-colour keychain ──
 // Example pictures: [photo, finished keychain] for one person and for a group.
 const PORTRAIT_EX = { 1: ['photos/portrait-before.jpg', 'photos/portrait-art.png', 96, 116], 2: ['photos/portrait-before-group.jpg', 'photos/portrait-art-group.png', 112, 103] };
@@ -739,6 +765,7 @@ const portrait = {
   from: tk(PRICES.portrait),
   nameField: null,
   init: (name) => ({ name, people: 1, photos: [], pages: 2, details: '' }),
+  photoMax: (st) => portraitMax(st),
   // 1 person takes up to 2 photos: going back from "Multiple people" keeps only the first 2.
   onSet(st, key) { if (key === 'people') st.photos = st.photos.slice(0, portraitMax(st)); },
   // Live preview: an example photo and an arrow on the left stay still (stageExtra), and the finished
@@ -775,7 +802,53 @@ const portrait = {
   facts: [['Full colour', 'drawn from your photo'], ['1 or more', 'people'], ['COD', 'bKash · Nagad']],
 };
 
-export const PRODUCTS = { clicker, name: nameKey, plate, doriee, book, portrait, bag, nfc };
+// ── 9. CUSTOM DESIGN (fixed price, designed by the shop from the customer's idea) ──
+// Examples of custom keychains the shop has made: [picture, width, height, keychain edge colour, label].
+const CUSTOM_EX = [
+  ['photos/custom-cat.png', 250, 84, '#121212', 'Name with a cat'],
+  ['photos/custom-house.png', 250, 105, '#121212', 'Family name with a house'],
+  ['photos/custom-car.png', 176, 179, '#FFFFFF', 'Message for a driver'],
+];
+const CUSTOM_MAX = 3; // reference pictures a customer can add
+const customEx = (st) => CUSTOM_EX[st.ex] || CUSTOM_EX[0];
+const custom = {
+  id: 'custom', title: 'Custom design', tile: '#FFB3DE', stageClass: 'tall', baseColor: (st) => customEx(st)[3],
+  icon: '<path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+  h1: 'Your idea, made into a keychain', lede: `Tell us what you want: names, a message, a pet, a car, your colours. We design it and print it for a fixed ${tk(PRICES.custom)}.`,
+  from: tk(PRICES.custom),
+  nameField: null,
+  init: (name) => ({ name, ex: 0, idea: '', photos: [], pages: CUSTOM_MAX }),
+  photoMax: () => CUSTOM_MAX,
+  preview: (st, thumb = false) => { const [src, w, h, , label] = customEx(st), k = thumb ? .8 : 1;
+    return `<img src="${src}" alt="Example custom keychain: ${esc(label.toLowerCase())}" width="${Math.round(w * k)}" height="${Math.round(h * k)}" style="display:block" draggable="false">`; },
+  chips: (st) => ({ br: st.photos.length ? `${st.photos.length} picture${st.photos.length === 1 ? '' : 's'} added` : 'Example we made' }),
+  options: (st) => `
+    <div><p class="group-title">Examples we made · <span>tap to see each one</span></p>
+      <div class="grid3">${CUSTOM_EX.map(([src, , , , label], i) => `<button type="button" class="opt" aria-pressed="${i === st.ex}" data-set="ex" data-val="${i}" data-num style="padding:8px 6px;gap:6px"><img src="${src}" alt="" style="display:block;width:100%;height:46px;object-fit:contain"><small>${esc(label)}</small></button>`).join('')}</div>
+    </div>
+    <label class="stack" style="gap:4px"><span class="label">Describe your design</span>
+      <textarea class="input" data-bind="idea" rows="4" maxlength="300" placeholder="e.g. My name Adiba in pink with a small white cat, and a heart at the end" autocomplete="off">${esc(st.idea || '')}</textarea></label>
+    <div>
+      <div class="field-head" style="margin-bottom:8px"><span class="label">Pictures to copy from <span class="muted" style="font-weight:400">(optional)</span></span><span class="small muted">${st.photos.length}/${CUSTOM_MAX}</span></div>
+      <div class="grid4">
+        ${st.photos.map((u, i) => `<span style="position:relative;border-radius:10px;overflow:hidden;aspect-ratio:3/4"><img src="${u}" alt="Picture ${i + 1}" style="width:100%;height:100%;object-fit:cover"></span>`).join('')}
+        ${st.photos.length < CUSTOM_MAX ? `<label style="position:relative;aspect-ratio:3/4;border-radius:10px;border:2px dashed #CFCEC7;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:12px;font-weight:600">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add
+          <input type="file" accept="image/*" multiple data-photos style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}
+        ${st.photos.length ? `<button type="button" class="opt" data-act="clearphotos" style="aspect-ratio:3/4;font-size:12px">Clear</button>` : ''}
+      </div>
+      <p class="small muted" style="margin:8px 0 0">A design you like, a logo, a pet, a car… Pictures are sent to us with your order. We message you a preview before printing.</p>
+    </div>`,
+  lines: () => [['Custom design keychain', PRICES.custom]],
+  price: () => PRICES.custom,
+  label: () => 'Custom design keychain',
+  spec: (st) => { const n = st.photos?.length || st.photoCount || 0, idea = (st.idea || '').trim().replace(/\s+/g, ' ');
+    return [idea ? `"${idea}"` : '', n ? `${n} picture${n === 1 ? '' : 's'} added` : ''].filter(Boolean).join(' · ') || 'idea to send on WhatsApp'; },
+  check: (st) => ((st.idea || '').trim() || st.photos.length ? '' : 'Tell us what to make: describe your design or add a picture.'),
+  facts: [['Your idea', 'we design it'], [tk(PRICES.custom), 'fixed price'], ['COD', 'bKash · Nagad']],
+};
+
+export const PRODUCTS = { clicker, name: nameKey, plate, doriee, book, portrait, custom, bag, nfc };
 // Every product's price goes through charm(), and the breakdown shows the cut as its own line.
 for (const p of Object.values(PRODUCTS)) {
   const full = p.price.bind(p), parts = p.lines.bind(p);
@@ -783,5 +856,5 @@ for (const p of Object.values(PRODUCTS)) {
   p.lines = (st) => { const n = full(st), cut = n - charm(n); return cut ? [...parts(st), ['Special price', -cut]] : parts(st); };
 }
 // The backpack keyring stays in PRODUCTS so old orders and design links still open, but it isn't listed.
-export const ORDER = ['clicker', 'name', 'plate', 'doriee', 'book', 'portrait', 'nfc'];
+export const ORDER = ['clicker', 'name', 'plate', 'doriee', 'book', 'portrait', 'custom', 'nfc'];
 export { SHOP };
