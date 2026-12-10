@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261210-11';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261210-12';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -154,6 +154,8 @@ const THEMES = {
   white: { label: 'All white', keys: [['white', 'black']] },
   redwhite: { label: 'Red + white', keys: [['red', 'white'], ['white', 'red']] },
 };
+// "Your colours": every key uses the cap and letter colours the customer picks.
+const keyColours = (st) => (st.theme === 'custom' ? [[st.cap || 'yellow', st.ink || 'hotpink']] : (THEMES[st.theme] || THEMES.rainbow).keys);
 // Symbol keys, drawn on a 24×24 grid like the printed caps. Each is stored in the name as one
 // character so it counts as one key; `f` is the symbol colour and `b` the key colour (for holes and eyes).
 const leaf = (r) => `<g transform="rotate(${r} 12 12)"><circle cx="9.9" cy="6.4" r="3.3"/><circle cx="14.1" cy="6.4" r="3.3"/><path d="M6.8 7.6h10.4L12 12.6z"/></g>`;
@@ -218,7 +220,7 @@ const clicker = {
   h1: 'Name Clicky', lede: 'Every letter is its own key. Press it, click it, fidget all day.',
   from: `${tk(PRICES.clickerFirstKey)} + ${tk(PRICES.clickerExtraKey)}/key`,
   nameField: { label: 'Letters on your Clicky', max: PRICES.clickerMaxKeys, placeholder: 'Type a name', upper: true },
-  init: (name) => ({ name, lang: HAS_BN.test(name) ? 'bn' : 'en', theme: 'rainbow', base: 'sky', font: HAS_BN.test(name) ? 'baloo' : 'fredoka' }),
+  init: (name) => ({ name, lang: HAS_BN.test(name) ? 'bn' : 'en', theme: 'rainbow', base: 'sky', cap: 'yellow', ink: 'hotpink', font: HAS_BN.test(name) ? 'baloo' : 'fredoka' }),
   onSet(st, key) {
     if (key !== 'lang') return;
     st.font = st.lang === 'bn' ? 'baloo' : 'fredoka';
@@ -244,7 +246,7 @@ const clicker = {
     // Proportions measured from the real piece (a cup is 135 units wide in the photo).
     const shown = keysOf(st).length ? keysOf(st) : [...'JISAN'];
     const n = shown.length, cup = Math.min(48, Math.floor(250 / (n + 1.1))), k = cup / 135;
-    const th = THEMES[st.theme].keys, f = F(st.font), base = C(st.base);
+    const th = keyColours(st), f = F(st.font), base = C(st.base);
     const rim = Math.max(3, Math.round(cup * .085)), gap = 1.5, size = cup - 2 * (rim + gap), fs = Math.round(size * .62);
     const W = n * cup, r = Math.round(cup * .2), cr = Math.round(size * .2);
     const d = 2.2, B = thumb ? 1 : 10, K = thumb ? 1 : 10;
@@ -283,7 +285,8 @@ const clicker = {
     ${choice('lang', st.lang, [{ v: 'en', label: 'English', sub: `from ${tk(PRICES.clickerFirstKey)}` }, { v: 'bn', label: 'বাংলা', sub: `from ${tk(PRICES.clickerFirstKeyBn)}` }], 'grid2', 'Letters')}
     <div><p class="group-title">Add a symbol key · <span>${tk(PRICES.clickerExtraKey)} each</span></p>
       <div class="symgrid">${Object.entries(SYMBOLS).map(([ch, y]) => `<button type="button" class="opt sym" data-act="symbol" data-val="${ch}" aria-label="Add ${y.label} key">${symSVG(ch, '#E8202A', '#fff', 26)}<small>${y.label}</small></button>`).join('')}</div></div>
-    ${choice('theme', st.theme, Object.entries(THEMES).map(([v, t]) => ({ v, label: `<span style="display:flex;gap:3px">${[0, 1, 2, 3].map((i) => `<span style="width:14px;height:14px;border-radius:4px;background:${C(t.keys[i % t.keys.length][0])};box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)"></span>`).join('')}</span>`, sub: t.label })), 'grid3', 'Key colours')}
+    ${choice('theme', st.theme, Object.entries(THEMES).map(([v, t]) => ({ v, label: `<span style="display:flex;gap:3px">${[0, 1, 2, 3].map((i) => `<span style="width:14px;height:14px;border-radius:4px;background:${C(t.keys[i % t.keys.length][0])};box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)"></span>`).join('')}</span>`, sub: t.label })).concat([{ v: 'custom', label: `<span style="display:flex;gap:3px"><span style="width:14px;height:14px;border-radius:4px;background:${C(st.cap || 'yellow')};box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)"></span><span style="width:14px;height:14px;border-radius:4px;background:${C(st.ink || 'hotpink')};box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)"></span></span>`, sub: 'Your colours' }]), 'grid3', 'Key colours')}
+    ${st.theme === 'custom' ? `${swatches('cap', st.cap || 'yellow', 'Keycap colour')}${swatches('ink', st.ink || 'hotpink', 'Letter colour')}` : ''}
     ${swatches('base', st.base, 'Base')}
     ${st.lang === 'bn' ? BN_NOTE : ''}`,
   lines(st) {
@@ -292,7 +295,7 @@ const clicker = {
   },
   price: (st) => { const n = keysOf(st).length; return n ? firstKey(st) + (n - 1) * PRICES.clickerExtraKey : 0; },
   label: (st) => `Clicky · ${keysOf(st).join('')}`,
-  spec: (st) => `${keysOf(st).length} keys · ${THEMES[st.theme].label} keys · ${N(st.base)} base · ${st.lang === 'bn' ? 'Bangla' : 'English'} · Bubbly letters`,
+  spec: (st) => `${keysOf(st).length} keys · ${st.theme === 'custom' ? `${N(st.cap || 'yellow')} keys with ${N(st.ink || 'hotpink')} letters` : `${(THEMES[st.theme] || THEMES.rainbow).label} keys`} · ${N(st.base)} base · ${st.lang === 'bn' ? 'Bangla' : 'English'} · Bubbly letters`,
   check: (st) => !keysOf(st).length ? 'Type at least one letter.'
     : st.lang === 'en' && HAS_BN.test(st.name) ? 'Your name is in Bangla. Choose বাংলা under Letters.'
     : st.lang === 'bn' && HAS_EN.test(st.name) ? 'বাংলা is chosen. Type the name in Bangla, or choose English.' : '',
