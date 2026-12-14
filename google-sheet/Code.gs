@@ -40,6 +40,11 @@ const MEMBER_SPREADSHEET_ID = '1Gbc7MNj3_9c7mdu8HUccOxNPayZ6j4oodbaJXGoyqlc';
 const MEMBER_SHEET_GID = 1935501261;
 
 function doGet(e) {
+  // ?members=count tells how many member numbers the script can read (no numbers are shown), to check the setup.
+  if (e && e.parameter && e.parameter.members === 'count') {
+    const n = memberPhones_().split(',').filter(Boolean).length;
+    return ContentService.createTextOutput(JSON.stringify({ members: n })).setMimeType(ContentService.MimeType.JSON);
+  }
   if (e && e.parameter && 'member' in e.parameter) {
     return ContentService.createTextOutput(JSON.stringify({ member: isMember_(e.parameter.member) }))
       .setMimeType(ContentService.MimeType.JSON);
@@ -47,10 +52,23 @@ function doGet(e) {
   return ContentService.createTextOutput('KeyDify order enquiry sheet is connected.');
 }
 
+// Bangla digits (০-৯) typed in the form count as ordinary digits.
+function asciiDigits_(value) {
+  return String(value ?? '').replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09E6));
+}
+
 // Last 10 digits of a Bangladesh mobile number (1XXXXXXXXX), or '' if it isn't one.
 function phoneKey_(value) {
-  const d = String(value ?? '').replace(/\D/g, '').slice(-10);
+  const d = asciiDigits_(value).replace(/\D/g, '').slice(-10);
   return /^1[3-9]\d{8}$/.test(d) ? d : '';
+}
+
+// Every Bangladesh mobile number written anywhere in a cell: "01712-345678", "+880 1712 345678",
+// "1712345678" (Sheets dropped the 0), Bangla digits, or two numbers in one cell.
+function phonesIn_(value) {
+  const text = asciiDigits_(value), out = [];
+  (text.match(/(?:\+?88)?[\s-]*0?1[3-9](?:[\s-]*\d){8}/g) || []).forEach((m) => { const k = phoneKey_(m); if (k) out.push(k); });
+  return out;
 }
 
 function memberPhones_() {
@@ -59,13 +77,15 @@ function memberPhones_() {
   if (hit !== null) return hit;
   const book = SpreadsheetApp.openById(MEMBER_SPREADSHEET_ID);
   const sheet = book.getSheets().find((s) => s.getSheetId() === MEMBER_SHEET_GID) || book.getSheets()[0];
-  const rows = sheet.getDataRange().getDisplayValues();
-  const head = (rows[0] || []).map((h) => String(h).toLowerCase());
-  // Use the phone/mobile/WhatsApp columns; if none are named that way, look at every cell.
-  let cols = head.map((h, i) => (/phone|mobile|number|whats|ফোন|মোবাইল|নম্বর|নাম্বার/.test(h) ? i : -1)).filter((i) => i >= 0);
-  if (!cols.length) cols = head.map((_, i) => i);
+  const range = sheet.getDataRange();
+  // Look in every cell, both as shown and as stored: a number cell can show as 8.80171E+12 or without its 0.
+  const shown = range.getDisplayValues(), raw = range.getValues();
   const keys = new Set();
-  rows.slice(1).forEach((r) => cols.forEach((i) => { const k = phoneKey_(r[i]); if (k) keys.add(k); }));
+  shown.forEach((r, i) => r.forEach((cell, j) => {
+    phonesIn_(cell).forEach((k) => keys.add(k));
+    const v = raw[i][j];
+    if (typeof v === 'number' && isFinite(v)) { const k = phoneKey_(Math.round(v).toString()); if (k) keys.add(k); }
+  }));
   const list = ',' + [...keys].join(',') + ',';
   if (list.length < 90000) cache.put('member-phones', list, 120); // new members show within 2 minutes
   return list;

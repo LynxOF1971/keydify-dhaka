@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261210-14';
-import { PRODUCTS, ORDER, UI, KIT, esc, tk, extrude } from './products.js?v=20261210-14';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-1';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-1';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -53,6 +53,11 @@ function undoCustomization(pid) {
   toast('Last change undone');
 }
 let homePid = 'name';
+const ARROW_UNUSED = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>';
+// Shop card: product photo, price tag, name. Used for the home picker (radio) and "Buy more" (link).
+const shopCard = (id, attrs, tag = 'button') => { const q = PRODUCTS[id];
+  return `<${tag} class="pcard${q.badge ? ' hot' : ''}" aria-label="${esc(q.title)}${q.badge ? `, ${esc(q.badge)}` : ''}, from ${esc(q.from)}" ${attrs}><img class="pthumb" src="${CARD_IMG[id] || ''}" alt="" loading="lazy" decoding="async" width="104" height="104">${q.badge ? `<span class="embers" aria-hidden="true">${'<i></i>'.repeat(7)}</span><span class="phot" aria-hidden="true">Best seller</span>` : ''}
+    <b>${esc(q.title.replace(/ keychain$| design$/, ''))}</b><span class="price">${esc(q.from.replace(/ \+ .*/, '+'))}</span></${tag}>`; };
 let cart = store.get('ly-cart', []);
 // Bags saved before a price change pick up today's prices.
 cart.forEach((i) => { try { const n = PRODUCTS[i.pid]?.price({ ...PRODUCTS[i.pid].init(i.st?.name || ''), ...i.st }); if (Number.isFinite(n) && n > 0) i.unit = n; } catch {} });
@@ -143,11 +148,15 @@ const nameFieldHTML = (p, st, id) => {
 };
 function paint(pid, all) {
   const p = PRODUCTS[pid], st = stateOf(pid);
+  // Building the options also lists the colour pickers (UI.colors). Typing doesn't change them, so skip it then.
+  let optionsHTML = '';
+  if (all || !UI.colors.length) { UI.colors = []; optionsHTML = p.options(st); }
   document.getElementById('preview').innerHTML = stageHTML(pid, st);
+  paintColors();
   if (all) {
     // On home the big name box covers every product except the plate, which needs its own number field.
     const extra = route.name === 'home' && p.nameField?.key ? nameFieldHTML(p, st, 'pname') : '';
-    document.getElementById('options').innerHTML = `<h2>Customize your ${esc(p.id === 'clicker' ? p.title : p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))}</h2>${extra}${p.options(st)}`;
+    document.getElementById('options').innerHTML = `<h2>Customize your ${esc(p.id === 'clicker' ? p.title : p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))}</h2>${extra}${optionsHTML}`;
   }
   const undoButton = document.querySelector('#undo-bar .undo-chip');
   if (undoButton) undoButton.disabled = !UNDO[pid]?.length;
@@ -165,29 +174,37 @@ function cutNote(pid, st) {
   return extra > 0 ? `${lim[1]} ${lim[0]} ${lim[2]}, so the last ${extra === 1 ? 'letter is' : `${extra} letters are`} left out. Shorten the name to choose which ones.` : '';
 }
 const curPid = () => route.name === 'home' ? homePid : route.pid;
-const dockHTML = (p) => `<div class="dock" id="dock"><div class="stage ${p.stageClass || ''}" id="preview"></div><div id="undo-bar" class="undo-bar"><button type="button" class="undo-chip" data-act="undo" aria-label="Undo last customization" title="Undo last customization" disabled>${ICON.undo}<span>Undo</span></button></div></div>`;
+const dockHTML = (p, top = '') => `<div class="dock" id="dock">${top}<div class="stage ${p.stageClass || ''}" id="preview"></div><div id="undo-bar" class="undo-bar"><div id="cbar" class="cbar"></div><button type="button" class="undo-chip" data-act="undo" aria-label="Undo last customization" title="Undo last customization" disabled>${ICON.undo}<span>Undo</span></button></div></div>`;
+
+// Colour pickers live inside the preview box: a chip per colour, and tapping one shows a row of colours there.
+const colorLabel = (t) => t.replace(/&amp;/g, '&').replace(/ colour/i, '');
+function paintColors() {
+  const bar = document.getElementById('cbar'); if (!bar) return;
+  const list = UI.colors, open = list.find((c) => c.key === UI.pick);
+  bar.closest('.undo-bar').classList.toggle('picking', !!open);
+  bar.innerHTML = open
+    ? `<div class="cpal" role="group" aria-label="${esc(colorLabel(open.title))}"><div class="cpal-head"><b>${esc(colorLabel(open.title))}: ${esc(N(open.cur))}</b><button type="button" class="cpal-done" data-act="cpick" data-val="${open.key}" aria-label="Close colours">✕</button></div><div class="cpal-grid">${COLORS.map((c) => { const ok = c.id === open.cur || !PRODUCTS[curPid()].colorAllowed || PRODUCTS[curPid()].colorAllowed(curState(), open.key, c.id);
+      return ok ? `<button type="button" class="cpal-dot" data-set="${open.key}" data-val="${c.id}" aria-pressed="${c.id === open.cur}" aria-label="${esc(c.name)}" title="${esc(c.name)}" style="background:${c.hex}"></button>`
+        : `<button type="button" class="cpal-dot off" data-act="colormax" aria-label="${esc(c.name)}: no more colours" title="Up to 5 colours" style="background:${c.hex}"></button>`; }).join('')}</div></div>`
+    : list.map((c) => `<button type="button" class="cchip" data-act="cpick" data-val="${c.key}" aria-label="${esc(colorLabel(c.title))}: ${esc(N(c.cur))}. Tap to change"><span class="cdot" style="background:${C(c.cur)}"></span>${esc(colorLabel(c.title))}</button>`).join('');
+  
+}
 
 // ── HOME ──────────────────────────────────────────────────
 function renderHome() {
   const p = PRODUCTS[homePid];
-  $app.innerHTML = `
-    <section class="pad stack" style="padding-top:4px">
-      <h1 class="h1">Type a name.<br>See it on anything.</h1>
-      <div class="stack" style="gap:6px">
+  const nameBox = `<div class="dock-name" id="home-namebox">
         <div class="field-head"><label for="home-name">Your name</label><span class="small muted" data-count>${glyphs(NAME)}/12</span></div>
         <div class="big-input"><input id="home-name" data-bind="homeName" data-max="12" maxlength="36" value="${esc(NAME)}" placeholder="Type any name" autocomplete="off" enterkeyhint="done">
-          <button type="button" class="clear" data-act="clearName" aria-label="Clear name">${ICON.clear}</button></div>
-      </div>
-    </section>
-    ${dockHTML(p)}
-    <section class="pad" style="margin-top:16px">
-      <h2 class="h2" style="margin-bottom:10px">Choose a product</h2>
+          <button type="button" class="clear" data-act="clearName" aria-label="Clear name">${ICON.clear}</button></div></div>`;
+  $app.innerHTML = `
+    <section class="pad" style="padding-top:2px"><h1 class="h1">Type a name. See it live.</h1></section>
+    ${dockHTML(p, nameBox)}
+    <section class="pad" style="margin-top:18px">
       <div class="products" role="radiogroup" aria-label="Product" id="products"></div>
     </section>
     <section class="card" id="options"></section>
     <section class="card tight" id="summary"></section>
-    <div class="facts"><div><b>2–3 days</b>printing</div><div><b>Free delivery</b>Dhaka ${tk(DELIVERY.freeDhakaFrom)}+</div><div><b>COD</b>bKash · Nagad</div></div>
-    ${MATERIAL_HTML}
     ${PAYMENT_HTML}
     <footer class="site"><span>© ${new Date().getFullYear()} ${esc(SHOP.name)} · ${esc(SHOP.city)}</span>
       <span style="display:flex;gap:14px"><a href="${esc(SHOP.facebook)}" target="_blank" rel="noopener">Facebook</a><a href="${esc(SHOP.instagram)}" target="_blank" rel="noopener">Instagram</a><a href="https://wa.me/${esc(SHOP.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a></span></footer>
@@ -200,18 +217,13 @@ let WANT_PRODUCTS = false;
 function showProducts() {
   WANT_PRODUCTS = false;
   const el = document.getElementById('products'); if (!el) return;
-  scrollTo({ top: el.getBoundingClientRect().top + scrollY - 330, behavior: 'smooth' });
+  scrollTo({ top: el.getBoundingClientRect().top + scrollY - (document.getElementById('dock')?.offsetHeight || 0) - 80, behavior: 'smooth' });
 }
 function refreshHome(all) {
   const st = stateOf(homePid);
   if (homePid !== 'plate') st.name = NAME;
   document.getElementById('preview').className = `stage ${PRODUCTS[homePid].stageClass || ''}`;
-  if (all) document.getElementById('products').innerHTML = ORDER.map((id) => {
-    const q = PRODUCTS[id];
-    return `<button type="button" class="product" role="radio" aria-checked="${id === homePid}" data-act="homeprod" data-val="${id}">
-      <span class="tile" style="background:${q.tile}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${q.icon}</svg></span>
-      <span><b>${esc(q.title)}${q.badge ? ' ★' : ''}</b><span class="price">${q.from}</span></span></button>`;
-  }).join('');
+  if (all) document.getElementById('products').innerHTML = ORDER.map((id) => shopCard(id, `role="radio" type="button" aria-checked="${id === homePid}" data-act="homeprod" data-val="${id}"`)).join('');
   paint(homePid, all);
 }
 
@@ -224,8 +236,7 @@ function renderProduct(pid) {
       ${p.badge ? `<span class="pill-badge">★ ${esc(p.badge)}</span>` : ''}
       <h1 class="h1" style="font-size:32px">${esc(p.h1)}</h1><p class="lede">${esc(p.lede)}</p>
     </section>
-    ${nf ? `<section class="pad" style="padding-top:14px">${nameFieldHTML(p, st, 'pname')}</section>` : ''}
-    ${dockHTML(p)}
+    ${dockHTML(p, nf ? `<div class="dock-name">${nameFieldHTML(p, st, 'pname')}</div>` : '')}
     <section class="card" id="options"></section>
     <section class="card tight" id="summary"></section>
     <div class="facts">${p.facts.map(([b, t]) => `<div><b>${esc(b)}</b>${esc(t)}</div>`).join('')}</div>
@@ -237,10 +248,8 @@ function refreshProduct(all) { paint(route.pid, all); }
 // "Buy more" row under every product: the other products, one tap away.
 const ICON_PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 function moreProducts(skip) {
-  return `<section class="pad more" aria-labelledby="more-h"><h2 class="h2" id="more-h" style="margin-bottom:10px">Buy more from ${esc(SHOP.name)}</h2>
-    <div class="more-row">${ORDER.filter((id) => id !== skip).map((id) => { const q = PRODUCTS[id]; return `<a class="more-card" href="#/p/${id}">
-      <span class="tile" style="background:${q.tile}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${q.icon}</svg></span>
-      <b>${esc(q.title)}</b><span class="price">${q.from}</span></a>`; }).join('')}</div></section>`;
+  return `<section class="pad more" aria-labelledby="more-h"><h2 class="h2" id="more-h" style="margin-bottom:10px">More from ${esc(SHOP.name)}</h2>
+    <div class="products">${ORDER.filter((id) => id !== skip).map((id) => shopCard(id, `href="#/p/${id}"`, 'a')).join('')}</div></section>`;
 }
 
 function addToBag() {
@@ -300,7 +309,7 @@ const totals = () => {
     isMember, pct, off, capped, offLabel: capped ? `${pct}%, max ${tk(max)}` : `${pct}%`, next, nextShort: next ? next.from - sub : 0 };
 };
 // Membership lookup by mobile number. Only "yes"/"no" comes back, never member details.
-const memberKey = (v) => { const d = String(v || '').replace(/\D/g, '').slice(-10); return /^1[3-9]\d{8}$/.test(d) ? d : ''; };
+const memberKey = (v) => { const d = String(v || '').replace(/[০-৯]/g, (c) => c.charCodeAt(0) - 0x09E6).replace(/\D/g, '').slice(-10); return /^1[3-9]\d{8}$/.test(d) ? d : ''; };
 const memberCache = {};
 const memberState = () => { const k = memberKey(form.phone); return k ? memberCache[k] || '' : ''; };
 let memberTimer;
@@ -337,7 +346,7 @@ const designLink = (id) => {
   const items = cart.map((i) => { const { photos, ...s } = i.st; return { p: i.pid, s, q: i.qty }; });
   return `${location.origin}${location.pathname}#/v/${b64u(JSON.stringify({ id, items }))}`;
 };
-const phoneOk = (v) => /^(?:\+?88)?01[3-9]\d{8}$/.test(v.replace(/[\s-]/g, ''));
+const phoneOk = (v) => /^(?:\+?88)?01[3-9]\d{8}$/.test(v.replace(/[০-৯]/g, (c) => c.charCodeAt(0) - 0x09E6).replace(/[\s-]/g, ''));
 function formErrors() {
   const e = {};
   if (!form.name.trim()) e.name = 'Please type your name.';
@@ -604,7 +613,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261210-14');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-1');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -683,7 +692,7 @@ $app.addEventListener('click', (ev) => {
       for (const id of ['pname', 'home-name']) { const i = document.getElementById(id); if (i) { i.value = st.name; updateCount(i); } }
       toast('Name changed. Edit it if the spelling is off.');
     }
-    if (set.classList.contains('cpick-opt')) UI.pick = null;
+    if (set.classList.contains('cpick-opt') || set.classList.contains('cpal-dot')) UI.pick = null;
     refresh(true);
     return;
   }
@@ -696,12 +705,8 @@ $app.addEventListener('click', (ev) => {
   if (st && PRODUCTS[curPid()].act?.(st, a, v)) { undoField = null; refresh(true); return; }
   if (a === 'shop') { WANT_PRODUCTS = true; if (route.name === 'home') showProducts(); else location.hash = '#/'; return; }
   if (a === 'homeprod') { homePid = v; UI.pick = null; refreshHome(true); trackProductView(v); }
-  else if (a === 'cpick') {
-    UI.pick = UI.pick === v ? null : v; refresh(true);
-    // Bring the open list up to just under the docked preview, so the colours and the preview are both on screen.
-    const btn = UI.pick && document.querySelector(`[data-act=cpick][data-val="${v}"]`), dock = document.getElementById('dock');
-    if (btn) window.scrollBy({ top: btn.getBoundingClientRect().top - (64 + (dock ? dock.offsetHeight : 0)) - 30, behavior: 'smooth' });
-  }
+  else if (a === 'cpick') { UI.pick = UI.pick === v ? null : v; paintColors(); }
+  else if (a === 'colormax') toast('Up to 5 colours on one keychain. Pick a colour it already uses.');
   else if (a === 'clearName') { rememberUndo(curPid()); undoField = null; NAME = ''; store.set('ly-name', NAME); const i = document.getElementById('home-name'); i.value = ''; i.focus(); updateCount(i); refreshHome(false); }
   else if (a === 'add') addToBag();
   else if (a === 'tap') { st.tapped = !st.tapped; refresh(false); }
@@ -867,22 +872,43 @@ window.addEventListener('pointermove', (ev) => {
 const letGo = () => { if (!ROT.drag) return; ROT.drag = null; ROT.released = performance.now(); ROT.y = ((ROT.y + 180) % 360 + 360) % 360 - 180; };
 window.addEventListener('pointerup', letGo);
 window.addEventListener('pointercancel', letGo);
+// Only animate the preview while it is on screen.
+let stageSeen = true;
+const stageIO = new IntersectionObserver((es) => { stageSeen = es.some((e) => e.isIntersecting); });
+let watched = null, lastT = '';
 (function spin(t) {
-  const el = document.querySelector('#preview .rot');
+  const st = document.getElementById('preview');
+  if (st !== watched) { stageIO.disconnect(); if (st) stageIO.observe(st); watched = st; stageSeen = true; }
+  const el = stageSeen && st && st.querySelector('.rot');
   if (el) {
     const tx = Number(el.dataset.tx) || 14;
     if (!ROT.drag && t - ROT.released > 1800) {
       const ty = calm.matches ? 0 : Math.sin(t / 1500) * 28, txx = tx + (calm.matches ? 0 : Math.sin(t / 2100) * 5);
       ROT.y += (ty - ROT.y) * .05; ROT.x += (txx - ROT.x) * .05;
     }
-    el.style.transform = `rotateX(${ROT.x.toFixed(2)}deg) rotateY(${ROT.y.toFixed(2)}deg)`;
+    const tf = `rotateX(${ROT.x.toFixed(1)}deg) rotateY(${ROT.y.toFixed(1)}deg)`;
+    if (tf !== lastT || el.style.transform !== tf) { el.style.transform = tf; lastT = tf; }
   }
   requestAnimationFrame(spin);
 })(0);
 
 render();
 // Shadow under the docked preview once it sticks below the top bar.
+// The top bar slides away while scrolling down (more room for the page) and comes back on scrolling up.
+let lastY = window.scrollY, ticking = false;
 window.addEventListener('scroll', () => {
-  const d = document.getElementById('dock');
-  if (d) d.classList.toggle('stuck', d.getBoundingClientRect().top <= 64.5 && window.scrollY > 0);
+  if (ticking) return; ticking = true;
+  requestAnimationFrame(() => {
+    ticking = false;
+    const y = window.scrollY, dy = y - lastY;
+    if (Math.abs(dy) > 6) { document.body.classList.toggle('top-hidden', dy > 0 && y > 80); lastY = y; }
+    if (y <= 0) document.body.classList.remove('top-hidden');
+    const d = document.getElementById('dock');
+    if (d) d.classList.toggle('stuck', y > 0 && d.getBoundingClientRect().top <= (document.body.classList.contains('top-hidden') ? 0.5 : 64.5));
+  });
 }, { passive: true });
+// Card effects (the best seller's moving border and embers) run only while the cards are on screen.
+const cardIO = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('live', e.isIntersecting)));
+const watchCards = () => document.querySelectorAll('.products:not([data-io])').forEach((el) => { el.dataset.io = '1'; cardIO.observe(el); });
+new MutationObserver(watchCards).observe($app, { childList: true, subtree: true });
+watchCards();

@@ -6,7 +6,7 @@ const kinds = new Set(['visits', 'whatsapp', 'messenger']);
 const MEMBER_CHECK = 'https://script.google.com/macros/s/AKfycbzlD4dtmHJKpao1pyaBtLN2uPC4wHCaRyPjezDqyihXkAz4Hd6s10BC9TJmTSx4x4ttBg/exec';
 async function member(request, env, json) {
   if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
-  const d = (new URL(request.url).searchParams.get('member') || '').replace(/\D/g, '').slice(-10);
+  const d = (new URL(request.url).searchParams.get('member') || '').replace(/[০-৯]/g, (c) => c.charCodeAt(0) - 0x09E6).replace(/\D/g, '').slice(-10);
   if (!/^1[3-9]\d{8}$/.test(d)) return json({ error: 'Invalid number' }, 400);
   try {
     const r = await fetch(`${env.MEMBER_CHECK_URL || MEMBER_CHECK}?member=0${d}`, { redirect: 'follow', cf: { cacheTtl: 0 } });

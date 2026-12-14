@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261210-14';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-1';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -10,6 +10,7 @@ export const charm = (n) => (PRICES.roundOff && n > 0 && n % 100 === 0 ? n - PRI
 const COLOR = Object.fromEntries(COLORS.map((c) => [c.id, c]));
 const C = (id) => (COLOR[id] || COLORS[0]).hex;
 const N = (id) => (COLOR[id] || COLORS[0]).name;
+export { C, N, COLORS };
 const shade = (hex, f) => {
   const n = parseInt(hex.slice(1), 16);
   return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.max(0, Math.min(255, Math.round(v * f))).toString(16).padStart(2, '0')).join('');
@@ -40,16 +41,10 @@ export const extrude = (html, base, n = 9, d = 1.7, back = '') => {
 };
 
 // Which colour dropdown is open (only one at a time). app.js resets it on page change.
-export const UI = { pick: null };
+// colors: the colour pickers the product's options asked for; app.js draws them inside the live preview.
+export const UI = { pick: null, colors: [] };
 const CHEV = '<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
-const swatches = (key, cur, title) => {
-  const open = UI.pick === key;
-  return `<div><p class="group-title">${title}</p>
-    <button type="button" class="cpick-btn" data-act="cpick" data-val="${key}" aria-expanded="${open}">
-      <span class="cdot" style="background:${C(cur)}"></span><span class="grow">${N(cur)}<small>${open ? 'Pick a colour' : 'Tap to change'}</small></span>${CHEV}</button>
-    ${open ? `<div class="cpick-list" role="group" aria-label="${title}">${COLORS.map((c) => `<button type="button" class="cpick-opt" data-set="${key}" data-val="${c.id}" aria-pressed="${c.id === cur}"><span class="cdot" style="background:${c.hex}"></span>${c.name}</button>`).join('')}</div>` : ''}
-  </div>`;
-};
+const swatches = (key, cur, title) => { UI.colors.push({ key, cur, title }); return ''; };
 const choice = (key, cur, items, cls = 'grid2', title = '') => `
   <div>${title ? `<p class="group-title">${title}</p>` : ''}
     <div class="${cls}">${items.map((it) => `<button type="button" class="opt" aria-pressed="${String(it.v) === String(cur)}" data-set="${key}" data-val="${it.v}"${typeof it.v === 'number' ? ' data-num' : ''}${it.style ? ` style="${it.style}"` : ''}>${it.label}${it.sub ? `<small>${it.sub}</small>` : ''}</button>`).join('')}</div>
@@ -62,10 +57,15 @@ const BACK_MAX = 20;
 const backOpt = (st) => `${check('backOn', st.backOn, 'Write on the back', 'A date, a short message or a phone number', '+' + tk(PRICES.backText))}
   ${st.backOn ? `<label class="stack" style="gap:4px;margin-top:-8px"><span class="small muted">Text on the back · up to ${BACK_MAX} characters</span>
     <input class="input" data-bind="backText" maxlength="${BACK_MAX}" value="${esc(st.backText || '')}" placeholder="e.g. 01XXXXXXXXX" autocomplete="off"></label>` : ''}`;
-const backFace = (st, ink) => {
+// Writing on the back. o.ring: room taken by the ring end on the front (it is on the right when seen from behind),
+// so the text centres on the keychain body; o.w: the body width the text should fill.
+const backFace = (st, ink, o = {}) => {
   const t = st.backOn && (st.backText || '').trim();
-  return t ? `<div style="font-family:${FONTS.fredoka.family};font-weight:700;font-size:${Math.min(22, Math.round(230 / Math.max(t.length, 6)))}px;line-height:1.1;color:${ink};text-align:center;max-width:90%;overflow-wrap:anywhere">${esc(t)}</div>` : '';
+  if (!t) return '';
+  const size = o.w ? Math.max(12, Math.min(o.max || 30, Math.round(o.w / (Math.max([...t].length, 4) * .62)))) : Math.min(22, Math.round(230 / Math.max(t.length, 6)));
+  return `<div style="box-sizing:border-box;width:100%;padding-right:${o.ring || 0}px;padding-top:${o.top || 0}px;display:flex;justify-content:center"><div style="font-family:${FONTS.fredoka.family};font-weight:700;font-size:${size}px;line-height:1.1;color:${ink};text-align:center;max-width:${o.w ? o.w + 'px' : '90%'};overflow-wrap:anywhere;filter:drop-shadow(0 1px 0 rgba(0,0,0,.18))">${esc(t)}</div></div>`;
 };
+const MAX_COLORS = PRICES.maxColors || 5; // colours allowed on one keychain
 const backLine = (st) => st.backOn ? [['Writing on the back', PRICES.backText]] : [];
 const backPrice = (st) => st.backOn ? PRICES.backText : 0;
 const backSpec = (st) => st.backOn ? ` · back: "${(st.backText || '').trim()}"` : '';
@@ -454,6 +454,22 @@ const book = {
 
 // ── 4. NFC KEYCHAIN (name keychain + NFC chip) ─────────────
 const SHAPES = { tag: { label: 'Name' }, card: { label: 'Card', w: 220, h: 140, r: '22px', hole: 14 }, square: { label: 'Rounded', w: 176, h: 176, r: '40px', hole: 16 }, circle: { label: 'Circle', w: 180, h: 180, r: '50%', hole: 30 } };
+// The phone that taps an NFC keychain: it comes in, touches it, the "open link" card pops up, then it leaves.
+const nfcPhone = (st, raw, cls = 'nfc-phone', pos = 'right:4px;bottom:calc(100% - 14px)') => {
+    const pf = PLATFORMS[st.platform], target = pf.url(st.link.trim() || (['ig', 'tt'].includes(st.platform) ? raw.toLowerCase().replace(/\s+/g, '') : pf.hint));
+    // A phone comes down, touches the keychain, the "open link" card pops up on its screen, then it lifts off.
+    const pfIcon = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PLATFORM_ICON[st.platform]}</svg>`;
+    return `<div class="hw ${cls}" aria-hidden="true" style="position:absolute;${pos};width:58px;height:110px;z-index:5;border-radius:14px;background:#1C1C1C;padding:4px;box-shadow:0 10px 24px rgba(0,0,0,.28)">
+        <div style="position:relative;width:100%;height:100%;border-radius:11px;overflow:hidden;background:linear-gradient(160deg,#BFE3FA,#F7B6D9)">
+          <span style="position:absolute;left:50%;top:4px;width:18px;height:4px;margin-left:-9px;border-radius:3px;background:#1C1C1C"></span>
+          <div class="nfc-card" style="position:absolute;left:3px;right:3px;top:16px;border-radius:9px;background:#fff;padding:6px 5px;font-family:Inter,sans-serif;text-align:center;box-shadow:0 4px 10px rgba(0,0,0,.15)">
+            <span style="display:flex;width:22px;height:22px;margin:0 auto 3px;border-radius:7px;background:${C(PLATFORM_BOX[st.platform] === 'white' ? 'black' : PLATFORM_BOX[st.platform])};align-items:center;justify-content:center">${pfIcon}</span>
+            <b style="display:block;font-size:7px;line-height:1.2">NFC tag found</b>
+            <span style="display:block;font-size:6.5px;color:#4A4A46;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Open ${esc(target.replace(/^https?:\/\//, ''))}</span>
+          </div></div>
+        <span class="nfc-ring" style="position:absolute;left:50%;bottom:-8px;width:40px;height:16px;margin-left:-20px;border-radius:50%;border:2px solid #0A5BE0"></span>
+      </div>`;
+};
 const nfc = {
   id: 'nfc', baseColor: (st) => C(st.tag), thumbScale: .38, title: 'NFC keychain', tile: '#7DF52A',
   icon: NFC_WAVES,
@@ -468,19 +484,7 @@ const nfc = {
     const syms = symsOf(st), fitText = raw + 'MM'.repeat(symCount(st));
     const withSyms = (size, ink) => { const one = (c) => `<span style="display:inline-flex;vertical-align:middle;margin:0 ${Math.round(size * .12)}px">${symSVG(c, ink, a, Math.round(size * .85))}</span>`;
       return syms.start.map(one).join('') + esc(raw) + syms.end.map(one).join(''); };
-    const pf = PLATFORMS[st.platform], target = pf.url(st.link.trim() || (['ig', 'tt'].includes(st.platform) ? raw.toLowerCase().replace(/\s+/g, '') : pf.hint));
-    // A phone comes down, touches the keychain, the "open link" card pops up on its screen, then it lifts off.
-    const pfIcon = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PLATFORM_ICON[st.platform]}</svg>`;
-    const tapped = `<div class="hw nfc-phone" aria-hidden="true" style="position:absolute;right:4px;bottom:calc(100% - 14px);width:58px;height:110px;z-index:5;border-radius:14px;background:#1C1C1C;padding:4px;box-shadow:0 10px 24px rgba(0,0,0,.28)">
-        <div style="position:relative;width:100%;height:100%;border-radius:11px;overflow:hidden;background:linear-gradient(160deg,#BFE3FA,#F7B6D9)">
-          <span style="position:absolute;left:50%;top:4px;width:18px;height:4px;margin-left:-9px;border-radius:3px;background:#1C1C1C"></span>
-          <div class="nfc-card" style="position:absolute;left:3px;right:3px;top:16px;border-radius:9px;background:#fff;padding:6px 5px;font-family:Inter,sans-serif;text-align:center;box-shadow:0 4px 10px rgba(0,0,0,.15)">
-            <span style="display:flex;width:22px;height:22px;margin:0 auto 3px;border-radius:7px;background:${C(PLATFORM_BOX[st.platform] === 'white' ? 'black' : PLATFORM_BOX[st.platform])};align-items:center;justify-content:center">${pfIcon}</span>
-            <b style="display:block;font-size:7px;line-height:1.2">NFC tag found</b>
-            <span style="display:block;font-size:6.5px;color:#4A4A46;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Open ${esc(target.replace(/^https?:\/\//, ''))}</span>
-          </div></div>
-        <span class="nfc-ring" style="position:absolute;left:50%;bottom:-8px;width:40px;height:16px;margin-left:-20px;border-radius:50%;border:2px solid #0A5BE0"></span>
-      </div>`;
+    const tapped = nfcPhone(st, raw);
     if (st.shape === 'tag') {
       // Proportions from the printed tags: about 3.2 : 1, the name filling the height,
       // a near full-height icon box on the right, and a tab with a chain on the left.
@@ -586,29 +590,34 @@ const plate = {
 };
 
 // ── 6. NAME KEYCHAIN (+ optional NFC) ─────────────────────
+// Name keychain colours: base, letters and each symbol's own colour (a symbol with none picked uses the letter colour).
+const symCol = (st, side, k) => ((side === 'start' ? st.symColS : st.symColE) || [])[k] || st.symInk || st.text;
+const nameColors = (st) => new Set([st.base, st.text, ...['start', 'end'].flatMap((side) => symsOf(st)[side].map((c, k) => symCol(st, side, k)))]);
+const setColor = (st, key, id) => { if (key.startsWith('symc:')) { const [, side, k] = key.split(':'), cols = side === 'start' ? 'symColS' : 'symColE'; st[cols] = [...(st[cols] || [])]; st[cols][Number(k)] = id; } else st[key] = id; };
 const nameKey = {
   id: 'name', baseColor: (st) => C(st.base), thumbScale: .34, title: 'Name keychain', tile: '#FF7F11',
   icon: '<circle cx="6" cy="12" r="3"/><path d="M9 12c2-4 3.5-4 3.5 0s2 4 3.5 0 2-3 4-1"/>',
   h1: 'Your name, printed in layers', lede: 'Raised letters on a base that follows your name. Add an NFC chip if you like.',
   from: tk(PRICES.name),
   nameField: { label: 'Name on the keychain', max: 12, placeholder: 'Type a name' },
-  init: (name) => ({ name, style: 'cut', font: HAS_BN.test(name) ? 'baloo' : 'fredoka', base: 'sky', text: 'yellow', view: 'tilt', nfc: false, platform: 'ig', link: '', backOn: false, backText: '', symStart: [], symEnd: [], symPos: 'end' }),
-  back: (st) => backFace(st, C(st.text)),
+  init: (name) => ({ name, style: 'cut', font: HAS_BN.test(name) ? 'baloo' : 'fredoka', base: 'sky', text: 'yellow', view: 'tilt', nfc: false, platform: 'ig', link: '', backOn: false, backText: '', symStart: [], symEnd: [], symPos: 'end', symInk: '', symColS: [], symColE: [] }),
+  back: (st) => backFace(st, C(st.text), { ring: 44, w: 190, top: 16 }),
   preview(st) {
     const f = F(st.font), raw = plainName(st.name) || (symCount(st) ? '' : 'Jisan'), a = C(st.base), b = C(st.text), syms = symsOf(st);
     // Each symbol sits in the line like one more letter (about 1.8 letters wide), before or after the name.
     const fitText = raw + 'MM'.repeat(syms.start.length + syms.end.length);
-    const line = (size, ink, under) => syms.start.map((c) => one(c, size, ink, under)).join('') + esc(raw) + syms.end.map((c) => one(c, size, ink, under)).join('');
-    const one = (sym, size, ink, under) => {
+    const line = (size, ink, under) => syms.start.map((c, k) => one(c, size, ink, under, symCol(st, 'start', k))).join('') + esc(raw) + syms.end.map((c, k) => one(c, size, ink, under, symCol(st, 'end', k))).join('');
+    const one = (sym, size, ink, under, col) => {
       const px = Math.round(size * .85), w = (size * .34 / px) * 24;
       // The base under the symbol is the symbol grown outwards, like the stroke under the letters.
       const id = `sdil${Math.random().toString(36).slice(2, 8)}`;
       const art = under
         ? symSVG(sym, a, a, px).replace('<svg ', '<svg overflow="visible" ').replace(/(<svg[^>]*>)([\s\S]*)<\/svg>$/, `$1<defs><filter id="${id}" filterUnits="userSpaceOnUse" x="-24" y="-24" width="72" height="72"><feMorphology operator="dilate" radius="${(w / 2).toFixed(2)}"/></filter></defs><g filter="url(#${id})">$2</g></svg>`)
-        : symSVG(sym, ink, a, px);
+        : symSVG(sym, C(col), a, px); // every symbol can have its own colour
       return `<span style="display:inline-flex;vertical-align:middle;margin:0 ${Math.round(size * .12)}px">${art}</span>`;
     };
     let body;
+    st.style = 'cut'; // every name keychain is a name cut (the name plate style is no longer offered)
     if (st.style === 'cut') {
       const size = fit(fitText, 230, f.wf, 60, 22);
       body = `<div style="position:relative;z-index:2;margin-left:-10px;font-family:${f.family};font-weight:${f.weight};font-size:${size}px;line-height:1.15;white-space:nowrap">
@@ -618,40 +627,45 @@ const nameKey = {
       const size = fit(fitText, 210, f.wf, 48, 20);
       body = `<div style="position:relative;z-index:2;margin-left:-14px;background:${a};border-radius:16px;padding:8px 22px 8px 26px;filter:${depth(a)};font-family:${f.family};font-weight:${f.weight};font-size:${size}px;color:${b};white-space:nowrap;line-height:1.15"><span style="filter:${front(b)}">${line(size, b)}</span></div>`;
     }
-    return `<div class="${st.view}" style="display:flex;align-items:center;margin-top:16px">${RING}
+    return `<div class="${st.view}" style="position:relative;display:flex;align-items:center;margin-top:16px">${RING}
       <div style="position:relative;z-index:1;width:40px;height:40px;flex:none;margin-left:-26px;border-radius:50%;background:${a};filter:${depth(a)};display:flex;align-items:center;justify-content:center">${HOLE}</div>${body}</div>`;
   },
-  onSet(st, key) { if (key === 'platform') st.link = ''; },
+  onSet(st, key) { if (key === 'platform') st.link = ''; if (key.startsWith('symc:')) { setColor(st, key, st[key]); delete st[key]; } },
   // Symbol buttons: add to the chosen side, remove one, or clear them all.
   act(st, a, v) {
     if (!['nsym', 'nsymdel', 'nsymclear'].includes(a)) return false;
     const s = pickedSyms(st);
     if (a === 'nsym') {
       if (symCount(st) >= NAME_SYMBOLS) { UI.toast?.(`Up to ${NAME_SYMBOLS} symbols fit on a name keychain`); return false; }
-      s[st.symPos === 'start' ? 'start' : 'end'].push(v);
-    } else if (a === 'nsymdel') { const [side, k] = v.split(':'); s[side].splice(Number(k), 1); }
-    else { s.start = []; s.end = []; }
+      const side = st.symPos === 'start' ? 'start' : 'end', cols = side === 'start' ? 'symColS' : 'symColE';
+      s[side].push(v); st[cols] = [...(st[cols] || [])]; st[cols][s[side].length - 1] = '';
+    } else if (a === 'nsymdel') { const [side, k] = v.split(':'), cols = side === 'start' ? 'symColS' : 'symColE'; s[side].splice(Number(k), 1); st[cols] = [...(st[cols] || [])]; st[cols].splice(Number(k), 1); }
+    else { s.start = []; s.end = []; st.symColS = []; st.symColE = []; }
     st.symStart = s.start; st.symEnd = s.end; delete st.sym;
     return true;
   },
+  // With NFC ticked, a phone taps the end of the keychain (drawn once over the stage, not in the 3D layers).
+  stageExtra: (st) => st.nfc ? nfcPhone(st, plainName(st.name) || 'name', 'nfc-phone side', 'right:36px;top:50%;margin-top:-60px') : '',
   chips: (st) => ({ bl: `≈ ${Math.min(11, Math.max(5, (plainName(st.name).length + symCount(st) * 1.8) * .75 + 2.2)).toFixed(1)} cm wide`, br: st.nfc ? 'NFC chip inside' : '' }),
   options: (st) => `
-    ${choice('style', st.style, [{ v: 'cut', label: 'Name cut', sub: 'Base follows letters' }, { v: 'plate', label: 'Name plate', sub: 'Letters on a bar' }], 'grid2', 'Style')}
     ${fontChoice(st.font, ALL_FONTS)}
-    <div><p class="group-title">Add symbols · <span>${PRICES.nameSymbol ? tk(PRICES.nameSymbol) + ' each' : 'Free'} · up to ${NAME_SYMBOLS}</span></p>
-      ${choice('symPos', st.symPos === 'start' ? 'start' : 'end', [{ v: 'start', label: 'Before the name' }, { v: 'end', label: 'After the name' }], 'grid2')}
-      <div class="symgrid" style="margin-top:8px">${Object.entries(SYMBOLS).map(([ch, y]) => `<button type="button" class="opt sym" data-act="nsym" data-val="${ch}" aria-label="Add ${y.label} ${st.symPos === 'start' ? 'before' : 'after'} the name">${symSVG(ch, '#E8202A', '#fff', 26)}<small>${y.label}</small></button>`).join('')}</div>
+    <div class="symbox"><div class="symhead"><p class="group-title" style="margin:0">Symbols</p><span class="small muted">${PRICES.nameSymbol ? tk(PRICES.nameSymbol) + ' each' : 'Free'} · ${pickedCount(st)}/${NAME_SYMBOLS}</span></div>
+      <div class="segpick" role="group" aria-label="Where symbols go">${[['start', 'Before name'], ['end', 'After name']].map(([v, l]) => `<button type="button" data-set="symPos" data-val="${v}" aria-pressed="${(st.symPos === 'start' ? 'start' : 'end') === v}">${l}</button>`).join('')}</div>
+      <div class="symgrid">${Object.entries(SYMBOLS).map(([ch, y]) => `<button type="button" class="sym" data-act="nsym" data-val="${ch}" title="${y.label}" aria-label="Add ${y.label} ${st.symPos === 'start' ? 'before' : 'after'} the name"${pickedCount(st) >= NAME_SYMBOLS ? ' aria-disabled="true"' : ''}>${symSVG(ch, '#1C1C1C', '#fff', 24)}<small>${y.label}</small></button>`).join('')}</div>
       ${typedNote(st)}${pickedCount(st) ? `<div class="symchosen">${['start', 'end'].map((side) => pickedSyms(st)[side].length ? `<span class="small muted">${side === 'start' ? 'Before' : 'After'}</span>${pickedSyms(st)[side].map((c, k) => `<button type="button" class="symchip" data-act="nsymdel" data-val="${side}:${k}" aria-label="Remove ${SYMBOLS[c].label}">${symSVG(c, '#E8202A', '#fff', 20)}<span aria-hidden="true">×</span></button>`).join('')}` : '').join('')}<button type="button" class="symclear" data-act="nsymclear">Clear all</button></div>` : ''}
     </div>
     ${swatches('base', st.base, 'Base')}
-    ${swatches('text', st.text, symCount(st) ? 'Letters &amp; symbols' : 'Letters')}
+    ${swatches('text', st.text, 'Letters')}
+    ${(() => { let n = 0; const one = symCount(st) === 1; return ['start', 'end'].map((side) => symsOf(st)[side].map((c, k) => swatches(`symc:${side}:${k}`, symCol(st, side, k), one ? 'Symbol' : `Symbol ${++n}`)).join('')).join(''); })()}
     ${check('nfc', st.nfc, 'Add NFC chip', 'Phones tap it to open your Instagram, WhatsApp or link', '+' + tk(PRICES.nfc))}
     ${st.nfc ? nfcOptions(st) : ''}
     ${backOpt(st)}`,
   lines: (st) => [['Name keychain', PRICES.name], ...symLine(st), ...(st.nfc ? [['NFC chip', PRICES.nfc]] : []), ...backLine(st)],
   price: (st) => PRICES.name + symCount(st) * PRICES.nameSymbol + (st.nfc ? PRICES.nfc : 0) + backPrice(st),
+  // A colour that would make more than MAX_COLORS different colours can't be picked.
+  colorAllowed: (st, key, id) => { const t = { ...st, symColS: [...(st.symColS || [])], symColE: [...(st.symColE || [])] }; setColor(t, key, id); return nameColors(t).size <= MAX_COLORS; },
   label: (st) => { const s = symsOf(st); return `Name keychain · ${[s.start.join(''), plainName(st.name), s.end.join('')].filter(Boolean).join(' ')}`; },
-  spec: (st) => `${st.style === 'cut' ? 'Name cut' : 'Name plate'} · ${F(st.font).label} font${symsOf(st).start.length ? ` · before the name: ${symNames(symsOf(st).start)}` : ''}${symsOf(st).end.length ? ` · after the name: ${symNames(symsOf(st).end)}` : ''} · ${N(st.base)} base · ${N(st.text)} letters${st.nfc ? ' · ' + nfcSpec(st) : ''}${backSpec(st)}`,
+  spec: (st) => `Name cut · ${F(st.font).label} font${symsOf(st).start.length ? ` · before the name: ${symNames(symsOf(st).start)}` : ''}${symsOf(st).end.length ? ` · after the name: ${symNames(symsOf(st).end)}` : ''} · ${N(st.base)} base · ${N(st.text)} letters${symCount(st) ? ` · symbols: ${['start', 'end'].flatMap((side) => symsOf(st)[side].map((c, k) => `${SYMBOLS[c]?.label || c} ${N(symCol(st, side, k))}`)).join(', ')}` : ''} · ${nameColors(st).size} colours${st.nfc ? ' · ' + nfcSpec(st) : ''}${backSpec(st)}`,
   check: (st) => !plainName(st.name) ? 'Type a name.' : st.nfc && !st.link.trim() ? `Add the ${PLATFORMS[st.platform].field.toLowerCase()} for the NFC chip.` : backCheck(st),
   facts: [['Raised', 'letters'], ['2–3 days', 'printing'], ['COD', 'bKash · Nagad']],
 };
@@ -767,7 +781,7 @@ const portraitMax = (st) => (st.people === 2 ? 4 : 2); // photos a customer can 
 const PORTRAIT_ARROW = `<svg width="54" height="30" viewBox="0 0 54 30" style="margin:0 -6px 0 0;overflow:visible"><path d="M2 13.5C12 11 24 11.5 34 12.5l0 5C24 16.5 12 16.5 3 18z" fill="#E8141B"/><path d="M32 3 53 15 32 27z" fill="#E8141B"/></svg>`;
 const portraitWho = (st) => (st.people === 2 ? 'multiple people' : '1 person');
 const portrait = {
-  id: 'portrait', title: 'Portrait keychain', tile: '#FFD3B0', stageClass: 'tall', baseColor: (st) => (st.people === 2 ? '#1C1C1C' : '#FFFFFF'),
+  id: 'portrait', title: 'Portrait keychain', tile: '#FFD3B0', stageClass: 'tall port', baseColor: (st) => (st.people === 2 ? '#1C1C1C' : '#FFFFFF'),
   icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.5-4.6 3.8-7 8-7s7.5 2.4 8 7"/><path d="M12 1.5v2"/>',
   h1: 'Your face, as a keychain', lede: 'Send us a photo and we draw it as a full-colour cartoon keychain. Just you, or a few of you together.',
   from: tk(PRICES.portrait),
@@ -782,7 +796,7 @@ const portrait = {
     ? `<img src="${art}" alt="Example portrait keychain" width="150" height="187" style="display:block" draggable="false">`
     : `<img src="${art}" alt="Example portrait keychain, drawn from the photo" width="176" height="220" style="display:block;margin-top:8px" draggable="false">`; },
   pvStyle: 'padding-left:118px',
-  stageExtra: (st) => { const [photo, , w, h] = PORTRAIT_EX[st.people] || PORTRAIT_EX[1]; return `<div aria-hidden="true" style="position:absolute;left:10px;top:50%;transform:translateY(-46%);z-index:2;display:flex;align-items:center;pointer-events:none">
+  stageExtra: (st) => { const [photo, , w, h] = PORTRAIT_EX[st.people] || PORTRAIT_EX[1]; return `<div class="pt-ex" aria-hidden="true" style="position:absolute;left:10px;top:50%;transform:translateY(-46%);z-index:2;display:flex;align-items:center;pointer-events:none">
       <img src="${photo}" alt="" width="${w}" height="${h}" style="display:block;object-fit:cover;border-radius:6px;box-shadow:0 6px 14px rgba(20,20,20,.18)">
       ${PORTRAIT_ARROW}
     </div>`; },
@@ -820,7 +834,7 @@ const CUSTOM_EX = [
 const CUSTOM_MAX = 3; // reference pictures a customer can add
 const customEx = (st) => CUSTOM_EX[st.ex] || CUSTOM_EX[0];
 const custom = {
-  id: 'custom', title: 'Custom design', tile: '#FFB3DE', stageClass: 'tall', baseColor: (st) => customEx(st)[3],
+  id: 'custom', title: 'Custom design', tile: '#FFB3DE', stageClass: 'tall cust', baseColor: (st) => customEx(st)[3],
   icon: '<path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
   h1: 'Your idea, made into a keychain', lede: `Tell us what you want: names, a message, a pet, a car, your colours. We design it and print it for a fixed ${tk(PRICES.custom)}.`,
   from: tk(PRICES.custom),
@@ -864,5 +878,8 @@ for (const p of Object.values(PRODUCTS)) {
   p.lines = (st) => { const n = full(st), cut = n - charm(n); return cut ? [...parts(st), ['Special price', -cut]] : parts(st); };
 }
 // The backpack keyring stays in PRODUCTS so old orders and design links still open, but it isn't listed.
-export const ORDER = ['name', 'clicker', 'plate', 'doriee', 'book', 'portrait', 'custom', 'nfc'];
+// Products listed in the shop. The rest (plate, doriee, book, nfc, bag) stay in PRODUCTS so their links and old bags still work.
+export const ORDER = ['name', 'clicker', 'custom', 'portrait'];
+// Product photo on each shop card.
+export const CARD_IMG = { name: 'assets/cards/name.jpg', clicker: 'assets/cards/clicker.jpg', custom: 'assets/cards/custom.jpg', portrait: 'assets/cards/portrait.jpg' };
 export { SHOP };

@@ -61,6 +61,7 @@ export const PRICES = {
   bookMaxPages: 8,
   bookName: 70,
   name: 150,
+  maxColors: 5, // most colours we print on one name keychain (base, letters and symbols together)
   nfc: 150, // added to the name keychain; NFC keychain total is ৳300
   plate: 200,
   nameSymbol: 50, // each symbol on a name keychain (0 = free)
