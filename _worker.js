@@ -1,6 +1,20 @@
 // Cloudflare Pages advanced-mode worker. GitHub Pages remains a static mirror.
 const origins = new Set(['https://keydify.com', 'https://www.keydify.com', 'https://lynxof1971.github.io']);
 const kinds = new Set(['visits', 'whatsapp', 'messenger']);
+// Membership lookups go through here so visitors whose network blocks script.google.com still get checked.
+// Same Apps Script link as MEMBERSHIP.check in config.js; set MEMBER_CHECK_URL in Cloudflare to override.
+const MEMBER_CHECK = 'https://script.google.com/macros/s/AKfycbzlD4dtmHJKpao1pyaBtLN2uPC4wHCaRyPjezDqyihXkAz4Hd6s10BC9TJmTSx4x4ttBg/exec';
+async function member(request, env, json) {
+  if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+  const d = (new URL(request.url).searchParams.get('member') || '').replace(/\D/g, '').slice(-10);
+  if (!/^1[3-9]\d{8}$/.test(d)) return json({ error: 'Invalid number' }, 400);
+  try {
+    const r = await fetch(`${env.MEMBER_CHECK_URL || MEMBER_CHECK}?member=0${d}`, { redirect: 'follow', cf: { cacheTtl: 0 } });
+    const j = await r.json();
+    if (typeof j?.member !== 'boolean') throw new Error('bad reply');
+    return json({ member: j.member });
+  } catch { return json({ error: 'Membership check unavailable' }, 502); }
+}
 function headers(origin) {
   return { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Vary': 'Origin', ...(origins.has(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' } : {}) };
 }
@@ -10,10 +24,12 @@ async function totals(db) {
 }
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname !== '/api/stats') return env.ASSETS.fetch(request);
+    const path = new URL(request.url).pathname;
+    if (path !== '/api/stats' && path !== '/api/member') return env.ASSETS.fetch(request);
     const origin = request.headers.get('Origin') || '';
     const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: headers(origin) });
     if (origin && !origins.has(origin)) return json({ error: 'Origin not allowed' }, 403);
+    if (path === '/api/member') return request.method === 'OPTIONS' ? new Response(null, { status: 204, headers: headers(origin) }) : member(request, env, json);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: headers(origin) });
     if (!['GET', 'POST'].includes(request.method)) return json({ error: 'Method not allowed' }, 405);
     if (!env.KEYDIFY_STATS) return json({ error: 'Counters not connected yet' }, 503);

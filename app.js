@@ -310,11 +310,17 @@ function checkMember() {
   clearTimeout(memberTimer);
   memberTimer = setTimeout(async () => {
     memberCache[k] = 'checking'; if (document.getElementById('totals')) refreshTotals();
-    try {
-      const r = await fetch(`${MEMBERSHIP.check}?member=${k}`, { cache: 'no-store' });
-      const j = await r.json();
-      memberCache[k] = j && j.member === true ? 'yes' : 'no';
-    } catch { delete memberCache[k]; }
+    // Our own worker first (it reaches Google for visitors whose network blocks script.google.com),
+    // then keydify.com's worker from the GitHub Pages mirror, then Apps Script directly.
+    const urls = [`/api/member?member=0${k}`, ...(location.hostname === 'keydify.com' ? [] : [`https://keydify.com/api/member?member=0${k}`]), `${MEMBERSHIP.check}?member=0${k}`];
+    memberCache[k] = 'error';
+    for (const u of urls) {
+      try {
+        const r = await fetch(u, { cache: 'no-store', credentials: 'omit' });
+        const j = r.ok ? await r.json() : null;
+        if (typeof j?.member === 'boolean') { memberCache[k] = j.member ? 'yes' : 'no'; break; }
+      } catch {}
+    }
     if (document.getElementById('totals')) refreshTotals();
   }, 350);
 }
@@ -387,6 +393,7 @@ function refreshTotals() {
   const where = form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka';
   const ms = memberState();
   document.getElementById('memberline').innerHTML = ms === 'checking' ? '<span class="muted">Checking membership…</span>'
+    : ms === 'error' ? '<span class="error">Couldn\'t check membership. <button type="button" class="linkbtn" data-act="membercheck">Try again</button></span>'
     : ms === 'yes' ? `<span class="member-ok">★ KeyDify member${t.pct ? ` · ${t.pct}% off applied` : ''}</span>` : '';
   const both = !t.free && !t.card && t.need && t.cardShort > 0 && t.short === t.cardShort;
   const withPct = !t.free && t.need && t.next && t.short === t.nextShort;
@@ -718,6 +725,7 @@ $app.addEventListener('click', (ev) => {
   }
   else if (a === 'area' || a === 'pay') { form[a] = v; store.set('ly-customer', form); renderBag(); }
   else if (a === 'place') placeOrder();
+  else if (a === 'membercheck') checkMember();
   else if (a === 'photos') openPhotos(v, 0);
 });
 
