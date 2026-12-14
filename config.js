@@ -22,8 +22,8 @@ export const SHOP = {
 // Delivery fees in taka. Delivery is free when the items total
 // (before delivery) reaches the amount for that area. 0 turns it off.
 export const DELIVERY = {
-  dhaka: 60,
-  outside: 110,
+  dhaka: 50,
+  outside: 100,
   freeDhakaFrom: 600, // inside Dhaka: free from ৳600
   freeOutsideFrom: 900, // outside Dhaka: free from ৳900
 };
