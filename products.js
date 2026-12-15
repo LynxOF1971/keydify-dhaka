@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-6';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-8';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -99,7 +99,7 @@ const BN_FONTS = ['baloo', 'abusayed'];
 const ALL_FONTS = [...EN_FONTS, ...BN_FONTS];
 const fontOpt = (id, label = F(id).label) => ({ v: id, label, style: `font-family:${F(id).family};font-weight:${F(id).weight};font-size:18px` });
 const BN_NOTE = `<p class="small muted" style="margin:6px 0 0">বাংলায় নাম লিখুন, the preview shows it right away.</p>`;
-const fontChoice = (cur, ids, title = 'Font') => choice('font', cur, ids.map((id) => fontOpt(id)), 'grid2', title) + (F(cur).bn ? BN_NOTE : '');
+const fontChoice = (cur, ids, title = 'Font') => choice('font', cur, ids.map((id) => fontOpt(id)), 'grid3 fontgrid', title) + (F(cur).bn ? BN_NOTE : '');
 
 const PLATFORMS = {
   ig: { label: 'Instagram', field: 'Instagram username', hint: '@username', url: (v) => 'instagram.com/' + v.replace(/^@/, '') },
@@ -372,7 +372,7 @@ const book = {
   h1: 'A mini photo album for your keys', lede: 'A thick hinged cover with a magnet close, and framed photo pages that slide out.',
   from: tk(PRICES.bookBase),
   nameField: null,
-  stageClass: 'tall',
+  stageClass: 'tall book-fit',
   init: (name) => ({ name, addName: false, font: 'fredoka', cover: 'babypink', frame: 'white', ink: 'white', icon: 'heart', pages: PRICES.bookBasePages, photos: [], page: 0 , backOn: false, backText: ''}),
   custom3d: true, tiltX: 24,
   // Like the real piece: two thick covers joined at a hinged spine, and framed photo pages inside.

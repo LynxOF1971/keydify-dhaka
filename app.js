@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-6';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-6';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-8';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-8';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -251,7 +251,7 @@ function refreshProduct(all) { paint(route.pid, all); }
 // Product row right under the live preview, same as the home page: every product, this one marked.
 const ICON_PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 function moreProducts(cur) {
-  return `<section class="more" aria-label="Products">
+  return `<section class="pad more" aria-label="Products">
     <div class="products">${ORDER.map((id) => shopCard(id, `href="#/p/${id}"${id === cur ? ' aria-current="page"' : ''}`, 'a')).join('')}</div></section>`;
 }
 
@@ -395,7 +395,7 @@ function renderBag() {
     </form>
     <section class="card tight" id="totals"></section>
     ${PAYMENT_HTML}
-    <p class="pad small muted" style="margin:10px 0 0">"Place order" opens WhatsApp with your order and design already typed. Just press send, and we'll chat to confirm before printing. Custom items can't be returned unless they arrive damaged.</p>
+    <p class="pad small muted" style="margin:10px 0 0">"Order on WhatsApp" opens WhatsApp with your order and design already typed. Just press send, and we'll chat to confirm before printing. Custom items can't be returned unless they arrive damaged.</p>
     <div class="bar" id="bar"></div>`;
   refreshTotals();
   checkMember();
@@ -428,7 +428,7 @@ function refreshTotals() {
     <div class="row total"><span>Total</span><span>${tk(t.total)}</span></div>
     ${t.saved ? `<p class="saved-note">🎉 You saved <b>${tk(t.saved)}</b> on this order</p>` : ''}`;
   document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">Total</p><p class="amount">${tk(t.total)}</p></div>
-    <button type="button" class="cta" data-act="place" style="flex:1;background:#25D366">Place order on WhatsApp</button>`;
+    <button type="button" class="cta" data-act="place" style="flex:1;background:#25D366;font-size:15px">Order on WhatsApp</button>`;
 }
 
 // Portrait photos: shrunk to a JPEG in the browser (long side 1400 px) so they fit in the bag and upload fast.
@@ -616,7 +616,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-6');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-8');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
