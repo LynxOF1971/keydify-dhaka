@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-8';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-10';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -364,7 +364,10 @@ const BOOK_ICONS = {
 };
 const DOT = (pos) => `<span style="position:absolute;${pos};width:8px;height:8px;border-radius:50%;background:#C9CCD2;box-shadow:inset 0 -1px 1px rgba(0,0,0,.35)"></span>`;
 const knuckles = (cover, w, h) => [0, 1, 2].map(() => `<span style="width:${w}px;height:${h}px;border-radius:2px;background:${cover}"></span>`).join('');
-const bookPrice = (st) => PRICES.bookBase + (st.pages - PRICES.bookBasePages) * PRICES.bookExtraPage + (st.addName ? PRICES.bookName : 0);
+// Every photo the customer uploads adds PRICES.bookPhoto on top of the book.
+const bookPhotos = (st) => st.photos?.length || st.photoCount || 0;
+const bookPhotoLine = (st) => (bookPhotos(st) ? [[`${bookPhotos(st)} photo${bookPhotos(st) === 1 ? '' : 's'} × ${tk(PRICES.bookPhoto)}`, bookPhotos(st) * PRICES.bookPhoto]] : []);
+const bookPrice = (st) => PRICES.bookBase + (st.pages - PRICES.bookBasePages) * PRICES.bookExtraPage + bookPhotos(st) * PRICES.bookPhoto + (st.addName ? PRICES.bookName : 0);
 
 const book = {
   id: 'book', baseColor: (st) => C(st.cover), title: 'Photobook', tile: '#F7B6D9',
@@ -429,9 +432,9 @@ const book = {
   chips: (st) => ({ bl: `${st.photos.length} of ${st.pages} photos added` }),
   options: (st) => `
     <h2><span class="step">1</span> Photos</h2>
-    ${choice('pages', st.pages, [4, 5, 6, 7, 8].map((n) => ({ v: n, label: `<span style="font-size:18px">${n}</span>`, sub: tk(PRICES.bookBase + (n - 4) * PRICES.bookExtraPage) })), 'grid5', `Pages · <span>4 included, ${tk(PRICES.bookExtraPage)} per extra page</span>`)}
+    ${choice('pages', st.pages, Array.from({ length: PRICES.bookMaxPages - PRICES.bookBasePages + 1 }, (_, i) => PRICES.bookBasePages + i).map((n) => ({ v: n, label: `<span style="font-size:18px">${n}</span>`, sub: tk(PRICES.bookBase + (n - 4) * PRICES.bookExtraPage) })), 'grid3', `Pages · <span>4 included, ${tk(PRICES.bookExtraPage)} per extra page</span>`)}
     <div>
-      <div class="field-head" style="margin-bottom:8px"><span class="label">Your photos</span><span class="small muted">${st.photos.length}/${st.pages}</span></div>
+      <div class="field-head" style="margin-bottom:8px"><span class="label">Your photos <span class="muted" style="font-weight:400">· ${tk(PRICES.bookPhoto)} each</span></span><span class="small muted">${st.photos.length}/${st.pages}</span></div>
       <div class="grid4">
         ${st.photos.map((u, i) => `<button type="button" data-act="page" data-val="${i}" aria-label="Show photo ${i + 1}" style="padding:0;border:0;border-radius:10px;overflow:hidden;aspect-ratio:3/4;box-shadow:none"><img src="${u}" alt="" style="width:100%;height:100%;object-fit:cover"></button>`).join('')}
         ${st.photos.length < st.pages ? `<label style="position:relative;aspect-ratio:3/4;border-radius:10px;border:2px dashed #CFCEC7;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:12px;font-weight:600">
@@ -452,7 +455,7 @@ const book = {
       </div>` : ''}
     ${swatches('ink', st.ink, 'Icon &amp; name colour')}
     ${backOpt(st)}`,
-  lines: (st) => [[`Photobook · ${st.pages} pages`, PRICES.bookBase + (st.pages - 4) * PRICES.bookExtraPage], ...(st.addName ? [['Name on cover', PRICES.bookName]] : []), ...backLine(st)],
+  lines: (st) => [[`Photobook · ${st.pages} pages`, PRICES.bookBase + (st.pages - 4) * PRICES.bookExtraPage], ...bookPhotoLine(st), ...(st.addName ? [['Name on cover', PRICES.bookName]] : []), ...backLine(st)],
   price: (st) => bookPrice(st) + backPrice(st),
   label: (st) => `Photobook · ${st.pages} pages`,
   spec: (st) => `${N(st.cover)} cover · ${N(st.frame)} frames · ${st.icon === 'none' ? 'no icon' : st.icon + ' icon'}${st.addName ? ` · name "${st.name.trim()}"` : ''} · ${st.photos.length} photos chosen${backSpec(st)}`,

@@ -58,7 +58,8 @@ export const PRICES = {
   bookBase: 350, // includes bookBasePages
   bookBasePages: 4,
   bookExtraPage: 25,
-  bookMaxPages: 8,
+  bookPhoto: 25, // each photo the customer uploads to the photobook
+  bookMaxPages: 6, // also the most photos a customer can upload
   bookName: 70,
   name: 150,
   maxColors: 5, // most colours we print on one name keychain (base, letters and symbols together)
