@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-10';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-11';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -436,7 +436,7 @@ const book = {
     <div>
       <div class="field-head" style="margin-bottom:8px"><span class="label">Your photos <span class="muted" style="font-weight:400">· ${tk(PRICES.bookPhoto)} each</span></span><span class="small muted">${st.photos.length}/${st.pages}</span></div>
       <div class="grid4">
-        ${st.photos.map((u, i) => `<button type="button" data-act="page" data-val="${i}" aria-label="Show photo ${i + 1}" style="padding:0;border:0;border-radius:10px;overflow:hidden;aspect-ratio:3/4;box-shadow:none"><img src="${u}" alt="" style="width:100%;height:100%;object-fit:cover"></button>`).join('')}
+        ${st.photos.map((u, i) => `<span class="upthumb"><button type="button" data-act="page" data-val="${i}" aria-label="Show photo ${i + 1}" style="padding:0;border:0;width:100%;height:100%;display:block;background:none"><img src="${u}" alt=""></button><button type="button" class="upx" data-act="rmphoto" data-val="${i}" aria-label="Remove photo ${i + 1}">✕</button></span>`).join('')}
         ${st.photos.length < st.pages ? `<label style="position:relative;aspect-ratio:3/4;border-radius:10px;border:2px dashed #CFCEC7;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:12px;font-weight:600">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add
           <input type="file" accept="image/*" multiple data-photos style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}

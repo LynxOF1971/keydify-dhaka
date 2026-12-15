@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-10';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-10';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-11';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-11';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -616,7 +616,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-10');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-11');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -717,7 +717,7 @@ $app.addEventListener('click', (ev) => {
   else if (a === 'next') { st.page = Math.min(st.pages - 1, st.page + 1); refresh(true); }
   else if (a === 'page') { st.page = Number(v); st.view = 'inside'; refresh(true); }
   else if (a === 'clearphotos') { st.photos = []; refresh(true); }
-  else if (a === 'rmphoto') { st.photos.splice(Number(v), 1); refresh(true); }
+  else if (a === 'rmphoto') { st.photos.splice(Number(v), 1); if ('page' in st) st.page = Math.max(0, Math.min(st.page, st.photos.length - 1)); refresh(true); }
   else if (a === 'symbol') {
     const keys = [...st.name.replace(/\s+/g, '')];
     if (keys.length >= 10) { toast('A Clicky fits up to 10 keys'); return; }
