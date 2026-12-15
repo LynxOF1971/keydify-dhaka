@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-1';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-1';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-6';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-6';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -57,7 +57,7 @@ const ARROW_UNUSED = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none
 // Shop card: product photo, price tag, name. Used for the home picker (radio) and "Buy more" (link).
 const shopCard = (id, attrs, tag = 'button') => { const q = PRODUCTS[id];
   return `<${tag} class="pcard${q.badge ? ' hot' : ''}" aria-label="${esc(q.title)}${q.badge ? `, ${esc(q.badge)}` : ''}, from ${esc(q.from)}" ${attrs}><img class="pthumb" src="${CARD_IMG[id] || ''}" alt="" loading="lazy" decoding="async" width="104" height="104">${q.badge ? `<span class="embers" aria-hidden="true">${'<i></i>'.repeat(7)}</span><span class="phot" aria-hidden="true">Best seller</span>` : ''}
-    <b>${esc(q.title.replace(/ keychain$| design$/, ''))}</b><span class="price">${esc(q.from.replace(/ \+ .*/, '+'))}</span></${tag}>`; };
+    <b>${esc(q.title.replace(/ keychain$| keyring$| design$/, '').replace('Number plate', 'Plate'))}</b><span class="price">${esc(q.from.replace(/ \+ .*/, '+'))}</span></${tag}>`; };
 let cart = store.get('ly-cart', []);
 // Bags saved before a price change pick up today's prices.
 cart.forEach((i) => { try { const n = PRODUCTS[i.pid]?.price({ ...PRODUCTS[i.pid].init(i.st?.name || ''), ...i.st }); if (Number.isFinite(n) && n > 0) i.unit = n; } catch {} });
@@ -237,19 +237,22 @@ function renderProduct(pid) {
       <h1 class="h1" style="font-size:32px">${esc(p.h1)}</h1><p class="lede">${esc(p.lede)}</p>
     </section>
     ${dockHTML(p, nf ? `<div class="dock-name">${nameFieldHTML(p, st, 'pname')}</div>` : '')}
+    ${moreProducts(pid)}
     <section class="card" id="options"></section>
     <section class="card tight" id="summary"></section>
     <div class="facts">${p.facts.map(([b, t]) => `<div><b>${esc(b)}</b>${esc(t)}</div>`).join('')}</div>
-    ${moreProducts(pid)}
     <div class="bar" id="bar"></div>`;
   refreshProduct(true);
+  // Show the current product's card in the row (scroll the row only, not the page).
+  const cur = $app.querySelector('.pcard[aria-current]'), row = cur?.parentElement;
+  if (cur && row) row.scrollLeft = cur.offsetLeft - row.offsetLeft - (row.clientWidth - cur.offsetWidth) / 2;
 }
 function refreshProduct(all) { paint(route.pid, all); }
-// "Buy more" row under every product: the other products, one tap away.
+// Product row right under the live preview, same as the home page: every product, this one marked.
 const ICON_PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
-function moreProducts(skip) {
-  return `<section class="pad more" aria-labelledby="more-h"><h2 class="h2" id="more-h" style="margin-bottom:10px">More from ${esc(SHOP.name)}</h2>
-    <div class="products">${ORDER.filter((id) => id !== skip).map((id) => shopCard(id, `href="#/p/${id}"`, 'a')).join('')}</div></section>`;
+function moreProducts(cur) {
+  return `<section class="more" aria-label="Products">
+    <div class="products">${ORDER.map((id) => shopCard(id, `href="#/p/${id}"${id === cur ? ' aria-current="page"' : ''}`, 'a')).join('')}</div></section>`;
 }
 
 function addToBag() {
@@ -613,7 +616,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-1');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-6');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -714,6 +717,7 @@ $app.addEventListener('click', (ev) => {
   else if (a === 'next') { st.page = Math.min(st.pages - 1, st.page + 1); refresh(true); }
   else if (a === 'page') { st.page = Number(v); st.view = 'inside'; refresh(true); }
   else if (a === 'clearphotos') { st.photos = []; refresh(true); }
+  else if (a === 'rmphoto') { st.photos.splice(Number(v), 1); refresh(true); }
   else if (a === 'symbol') {
     const keys = [...st.name.replace(/\s+/g, '')];
     if (keys.length >= 10) { toast('A Clicky fits up to 10 keys'); return; }

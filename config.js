@@ -52,7 +52,7 @@ export const PRICES = {
   clickerExtraKey: 50, // every key after the first, symbols included
   clickerMaxKeys: 10,
   bag: 250, // backpack keyring (no longer listed in the shop)
-  portrait: 290, // portrait keychain, one person
+  portrait: 290, // portrait keychain, one person: charged per photo (each photo is its own keychain)
   portraitTwo: 390, // portrait keychain, multiple people
   custom: 250, // custom design keychain: fixed price, we design it from the customer's idea
   bookBase: 350, // includes bookBasePages
@@ -69,7 +69,7 @@ export const PRICES = {
   dorieeLetter: 30, // each letter bead
   dorieeCharm: 30, // each selected charm
   dorieeMaxLetters: 10,
-  backText: 70, // writing on the back of a name keychain, NFC keychain or backpack keyring
+  backText: 70, // writing on the back of any keychain except Clicky and Doriee
   plateBack: 70, // phone number printed on the back of the number plate
   roundOff: 10, // an item whose price ends in 00 costs this much less (200 → 190, 300 → 290). 0 turns it off.
 };

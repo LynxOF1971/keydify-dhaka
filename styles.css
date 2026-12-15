@@ -178,7 +178,7 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; }
   text-align: left; text-decoration: none; color: var(--ink);
   border-radius: 18px; border: 2px solid var(--line); background: var(--surface);
 }
-.pcard[aria-checked="true"] { border-color: var(--ink); background: var(--accent-soft); }
+.pcard[aria-checked="true"], .pcard[aria-current="page"] { border-color: var(--ink); background: var(--accent-soft); }
 .pthumb { width: 100%; aspect-ratio: 1; height: auto; border-radius: 12px; object-fit: cover; background: var(--stage); margin-bottom: 6px; }
 .pcard b { font-size: 14px; line-height: 1.2; padding: 0 3px; white-space: nowrap; }
 .pcard .price { font-size: 12.5px; color: var(--muted); padding: 0 3px; }
@@ -531,3 +531,14 @@ button, a, input, textarea, label { touch-action: manipulation; }
 .topbar { will-change: transform; }
 .info-card, footer.site { content-visibility: auto; contain-intrinsic-size: auto 240px; }
 .rot { will-change: transform; }
+
+/* Restored products: fit the 16:7 live preview */
+.dock .stage.fit-bag > .pv { transform: scale(.52); }
+.dock .stage.fit-plate > .pv { transform: scale(.55); }
+.dock .stage.fit-nfc > .pv { transform: scale(.46); }
+
+/* Uploaded photos: each one can be removed */
+.upthumb { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 3/4; }
+.upthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.upx { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(18,18,18,.78); color: #fff; font-size: 12px; line-height: 26px; padding: 0; cursor: pointer; }
+.upx:active { transform: scale(.9); }

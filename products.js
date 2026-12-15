@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-1';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-6';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -52,7 +52,7 @@ const choice = (key, cur, items, cls = 'grid2', title = '') => `
 const check = (key, on, title, sub, price) => `
   <label class="check${on ? ' on' : ''}"><input type="checkbox" data-toggle="${key}"${on ? ' checked' : ''}>
     <span class="grow"><b>${title}</b>${sub ? `<span class="small muted">${sub}</span>` : ''}</span>${price ? `<b>${price}</b>` : ''}</label>`;
-// Optional writing on the back (name keychain, NFC keychain, backpack keyring). Off by default.
+// Optional writing on the back (every product except Clicky and Doriee; the plate has its own). Off by default.
 const BACK_MAX = 20;
 const backOpt = (st) => `${check('backOn', st.backOn, 'Write on the back', 'A date, a short message or a phone number', '+' + tk(PRICES.backText))}
   ${st.backOn ? `<label class="stack" style="gap:4px;margin-top:-8px"><span class="small muted">Text on the back · up to ${BACK_MAX} characters</span>
@@ -63,7 +63,7 @@ const backFace = (st, ink, o = {}) => {
   const t = st.backOn && (st.backText || '').trim();
   if (!t) return '';
   const size = o.w ? Math.max(12, Math.min(o.max || 30, Math.round(o.w / (Math.max([...t].length, 4) * .62)))) : Math.min(22, Math.round(230 / Math.max(t.length, 6)));
-  return `<div style="box-sizing:border-box;width:100%;padding-right:${o.ring || 0}px;padding-top:${o.top || 0}px;display:flex;justify-content:center"><div style="font-family:${FONTS.fredoka.family};font-weight:700;font-size:${size}px;line-height:1.1;color:${ink};text-align:center;max-width:${o.w ? o.w + 'px' : '90%'};overflow-wrap:anywhere;filter:drop-shadow(0 1px 0 rgba(0,0,0,.18))">${esc(t)}</div></div>`;
+  return `<div style="box-sizing:border-box;width:100%;${o.mid ? 'height:100%;align-items:center;' : ''}padding-right:${o.ring || 0}px;padding-top:${o.top || 0}px;display:flex;justify-content:center"><div style="font-family:${FONTS.fredoka.family};font-weight:700;font-size:${size}px;line-height:1.1;color:${ink};text-align:center;max-width:${o.w ? o.w + 'px' : '90%'};overflow-wrap:anywhere;filter:drop-shadow(0 1px 0 rgba(0,0,0,.18))">${esc(t)}</div></div>`;
 };
 const MAX_COLORS = PRICES.maxColors || 5; // colours allowed on one keychain
 const backLine = (st) => st.backOn ? [['Writing on the back', PRICES.backText]] : [];
@@ -126,6 +126,13 @@ const nfcOptions = (st) => {
     <label class="stack" style="gap:4px"><span class="small muted">${pf.field}</span>
       <input class="input" data-bind="link" maxlength="80" value="${esc(st.link)}" placeholder="${pf.hint}" autocomplete="off"></label>`;
 };
+// Optional NFC chip on products that aren't the NFC keychain. Off by default.
+const nfcOpt = (st) => `${check('nfc', st.nfc, 'Add NFC chip', 'Phones tap it to open your Instagram, WhatsApp or link', '+' + tk(PRICES.nfc))}
+    ${st.nfc ? nfcOptions(st) : ''}`;
+const nfcLine = (st) => (st.nfc ? [['NFC chip', PRICES.nfc]] : []);
+const nfcPrice = (st) => (st.nfc ? PRICES.nfc : 0);
+const nfcCheck = (st) => (st.nfc && !(st.link || '').trim() ? `Add the ${PLATFORMS[st.platform].field.toLowerCase()} for the NFC chip.` : '');
+const NFC_INIT = { nfc: false, platform: 'ig', link: '' };
 const nfcSpec = (st) => `NFC → ${PLATFORMS[st.platform].label}${st.link ? ' ' + st.link : ''}`;
 
 // Metal swivel clasp, jump ring and split ring, laid out from photos of the real pieces.
@@ -309,7 +316,7 @@ const clicker = {
 
 // ── 2. BACKPACK KEYRING ────────────────────────────────────
 const bag = {
-  id: 'bag', baseColor: (st) => C(st.body), title: 'Backpack keyring', tile: '#7CCCF7',
+  id: 'bag', stageClass: 'fit-bag', baseColor: (st) => C(st.body), title: 'Backpack keyring', tile: '#7CCCF7',
   icon: '<path d="M9 5a3 3 0 0 1 6 0"/><rect x="5" y="5" width="14" height="16" rx="5"/><rect x="8" y="13" width="8" height="5" rx="1"/>',
   h1: 'A tiny backpack with their name', lede: 'Made for school bags. Clip it on and nobody mixes them up again.',
   from: tk(PRICES.bag),
@@ -366,7 +373,7 @@ const book = {
   from: tk(PRICES.bookBase),
   nameField: null,
   stageClass: 'tall',
-  init: (name) => ({ name, addName: false, font: 'fredoka', cover: 'babypink', frame: 'white', ink: 'white', icon: 'heart', pages: PRICES.bookBasePages, photos: [], page: 0 }),
+  init: (name) => ({ name, addName: false, font: 'fredoka', cover: 'babypink', frame: 'white', ink: 'white', icon: 'heart', pages: PRICES.bookBasePages, photos: [], page: 0 , backOn: false, backText: ''}),
   custom3d: true, tiltX: 24,
   // Like the real piece: two thick covers joined at a hinged spine, and framed photo pages inside.
   // It plays on a loop: closed (so the cover design shows), the cover swings open, the pages
@@ -443,12 +450,13 @@ const book = {
         <input id="book-name" class="input" data-bind="name" data-max="12" maxlength="36" value="${esc(st.name)}" placeholder="Name, or two names" autocomplete="off" style="font-size:18px;font-weight:600">
         ${fontChoice(st.font, ALL_FONTS, '')}
       </div>` : ''}
-    ${swatches('ink', st.ink, 'Icon &amp; name colour')}`,
-  lines: (st) => [[`Photobook · ${st.pages} pages`, PRICES.bookBase + (st.pages - 4) * PRICES.bookExtraPage], ...(st.addName ? [['Name on cover', PRICES.bookName]] : [])],
-  price: bookPrice,
+    ${swatches('ink', st.ink, 'Icon &amp; name colour')}
+    ${backOpt(st)}`,
+  lines: (st) => [[`Photobook · ${st.pages} pages`, PRICES.bookBase + (st.pages - 4) * PRICES.bookExtraPage], ...(st.addName ? [['Name on cover', PRICES.bookName]] : []), ...backLine(st)],
+  price: (st) => bookPrice(st) + backPrice(st),
   label: (st) => `Photobook · ${st.pages} pages`,
-  spec: (st) => `${N(st.cover)} cover · ${N(st.frame)} frames · ${st.icon === 'none' ? 'no icon' : st.icon + ' icon'}${st.addName ? ` · name "${st.name.trim()}"` : ''} · ${st.photos.length} photos chosen`,
-  check: (st) => st.addName && !st.name.trim() ? 'Type the name for the cover, or untick it.' : '',
+  spec: (st) => `${N(st.cover)} cover · ${N(st.frame)} frames · ${st.icon === 'none' ? 'no icon' : st.icon + ' icon'}${st.addName ? ` · name "${st.name.trim()}"` : ''} · ${st.photos.length} photos chosen${backSpec(st)}`,
+  check: (st) => st.addName && !st.name.trim() ? 'Type the name for the cover, or untick it.' : backCheck(st),
   facts: [['Opens', 'like a book'], ['3–4 days', 'print + photos'], ['COD', 'bKash · Nagad']],
 };
 
@@ -471,7 +479,7 @@ const nfcPhone = (st, raw, cls = 'nfc-phone', pos = 'right:4px;bottom:calc(100% 
       </div>`;
 };
 const nfc = {
-  id: 'nfc', baseColor: (st) => C(st.tag), thumbScale: .38, title: 'NFC keychain', tile: '#7DF52A',
+  id: 'nfc', stageClass: 'fit-nfc', baseColor: (st) => C(st.tag), thumbScale: .38, title: 'NFC keychain', tile: '#7DF52A',
   icon: NFC_WAVES,
   h1: 'Tap it. They follow you.', lede: 'A name keychain with an NFC chip inside. Any phone that taps it opens your profile or link.',
   from: tk(charm(PRICES.name + PRICES.nfc)),
@@ -534,12 +542,13 @@ const nfc = {
 const CITIES = { en: ['DHAKA METRO-GA', 'DHAKA METRO-HA', 'CHATTA METRO-GA', 'SYLHET-KA'], bn: ['ঢাকা মেট্রো-গ', 'ঢাকা মেট্রো-হ', 'চট্ট মেট্রো-গ', 'সিলেট-ক'] };
 const bnDigits = (t) => t.replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
 const plate = {
-  id: 'plate', baseColor: (st) => C(st.plate), thumbScale: .36, title: 'Number plate', tile: '#E8E7E2',
+  id: 'plate', stageClass: 'fit-plate', baseColor: (st) => C(st.plate), thumbScale: .36, title: 'Number plate', tile: '#E8E7E2',
   icon: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h12"/><path d="M8 14h8"/>',
   h1: 'Your ride, on your keys', lede: 'Your car plate, or your name in plate style. English or বাংলা.',
   from: tk(charm(PRICES.plate)),
   nameField: { label: 'Plate number or name', max: 10, placeholder: '11-2345', key: 'main' },
-  init: () => ({ main: '11-2345', lang: 'en', vehicle: 'car', top: 'DHAKA METRO-GA', plate: 'white', ink: 'black', back: false, phone: '', side: 'both' }),
+  init: () => ({ main: '11-2345', lang: 'en', vehicle: 'car', top: 'DHAKA METRO-GA', plate: 'white', ink: 'black', back: false, phone: '', side: 'both', ...NFC_INIT }),
+  stageExtra: (st) => (st.nfc ? nfcPhone(st, st.main || 'plate', 'nfc-phone side', 'right:14px;top:50%;margin-top:-28px') : ''),
   preview(st, thumb = false) {
     const bn = st.lang === 'bn', raw = st.main.trim() || '11-2345', main = bn ? bnDigits(raw) : raw.toUpperCase();
     const car = true, w = car ? 230 : 170, h = car ? 104 : 124, a = C(st.plate), b = C(st.ink);
@@ -572,20 +581,21 @@ const plate = {
   chips: () => ({ bl: '≈ 8 × 3.5 cm' }),
   seg: (st) => `<div class="seg" role="group" aria-label="Preview side">${[['both', 'Both'], ['front', 'Front'], ['back', 'Back']].map(([v, l]) => `<button type="button" aria-pressed="${st.side === v}" data-set="side" data-val="${v}">${l}</button>`).join('')}</div>`,
   options: (st) => `
-    ${check('back', st.back, 'Phone number on the back', 'If you lose your keys, whoever finds them can call you', '+' + tk(PRICES.plateBack))}
-    ${st.back ? `<label class="stack" style="gap:4px;margin-top:-8px"><span class="small muted">Phone number for the back</span>
-      <input class="input" data-bind="phone" type="tel" inputmode="tel" maxlength="14" value="${esc(st.phone)}" placeholder="01XXXXXXXXX" autocomplete="off"></label>` : ''}
+    ${check('back', st.back, 'Write on the back', 'A phone number, a date or a short message', '+' + tk(PRICES.plateBack))}
+    ${st.back ? `<label class="stack" style="gap:4px;margin-top:-8px"><span class="small muted">Text on the back · up to 14 characters</span>
+      <input class="input" data-bind="phone" maxlength="14" value="${esc(st.phone)}" placeholder="01XXXXXXXXX" autocomplete="off"></label>` : ''}
     ${choice('lang', st.lang, [{ v: 'en', label: 'English' }, { v: 'bn', label: 'বাংলা' }], 'grid2', 'Language')}
     <div class="stack" style="gap:8px"><p class="group-title" style="margin:0">City line</p>
       <div class="pills">${CITIES[st.lang].map((c) => `<button type="button" class="pill" aria-pressed="${st.top === c}" data-set="top" data-val="${c}">${c}</button>`).join('')}</div>
       <input class="input" data-bind="top" maxlength="20" value="${esc(st.top)}" aria-label="City line" autocomplete="off"></div>
     ${swatches('plate', st.plate, 'Plate')}
-    ${swatches('ink', st.ink, 'Letters &amp; border')}`,
-  lines: (st) => [['Number plate keyring', PRICES.plate], ...(st.back ? [['Phone number on the back', PRICES.plateBack]] : [])],
-  price: (st) => PRICES.plate + (st.back ? PRICES.plateBack : 0),
+    ${swatches('ink', st.ink, 'Letters &amp; border')}
+    ${nfcOpt(st)}`,
+  lines: (st) => [['Number plate keyring', PRICES.plate], ...nfcLine(st), ...(st.back ? [['Writing on the back', PRICES.plateBack]] : [])],
+  price: (st) => PRICES.plate + nfcPrice(st) + (st.back ? PRICES.plateBack : 0),
   label: (st) => `Number plate · ${st.main.trim()}`,
-  spec: (st) => `${st.lang === 'bn' ? 'বাংলা' : 'English'} · "${st.top}" · ${N(st.plate)} + ${N(st.ink)}${st.back ? ` · back: call ${st.phone.trim()}` : ''}`,
-  check: (st) => !st.main.trim() ? 'Type the plate number or a name.' : st.back && !/^\+?[\d\s-]{8,14}$/.test(st.phone.trim()) ? 'Type the phone number for the back, or untick it.' : '',
+  spec: (st) => `${st.lang === 'bn' ? 'বাংলা' : 'English'} · "${st.top}" · ${N(st.plate)} + ${N(st.ink)}${st.nfc ? ' · ' + nfcSpec(st) : ''}${st.back ? ` · back: "${st.phone.trim()}"` : ''}`,
+  check: (st) => !st.main.trim() ? 'Type the plate number or a name.' : nfcCheck(st) ? nfcCheck(st) : st.back && !st.phone.trim() ? 'Type the text for the back, or untick it.' : '',
   facts: [['বাংলা', 'or English'], ['2–3 days', 'printing'], ['COD', 'bKash · Nagad']],
 };
 
@@ -776,9 +786,14 @@ export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, 
 // Example pictures: [photo, finished keychain] for one person and for a group.
 const PORTRAIT_EX = { 1: ['photos/portrait-before.jpg', 'photos/portrait-art.png', 96, 116], 2: ['photos/portrait-before-group.jpg', 'photos/portrait-art-group.png', 112, 103] };
 const PORTRAIT_ART = PORTRAIT_EX[1][1];
-const portraitMax = (st) => (st.people === 2 ? 4 : 2); // photos a customer can add
+const portraitMax = (st) => (st.people === 2 ? 4 : 6); // photos a customer can add
+// 1 person: every photo is its own portrait keychain, so each photo costs the 1-person price.
+// Multiple people: one group keychain drawn from up to 4 photos, one price.
+const portraitN = (st) => (st.people === 2 ? 1 : Math.max(1, st.photos?.length || st.photoCount || 0));
+const portraitBase = (st) => (st.people === 2 ? PRICES.portraitTwo : PRICES.portrait * portraitN(st));
 // A brush-stroke arrow like the one in the shop's ad: a tapered swoosh that curves down into a big head.
 const PORTRAIT_ARROW = `<svg width="54" height="30" viewBox="0 0 54 30" style="margin:0 -6px 0 0;overflow:visible"><path d="M2 13.5C12 11 24 11.5 34 12.5l0 5C24 16.5 12 16.5 3 18z" fill="#E8141B"/><path d="M32 3 53 15 32 27z" fill="#E8141B"/></svg>`;
+const inkOn = (hex) => (/^#(?:1|2|3)/i.test(hex) ? '#FFFFFF' : '#121212');
 const portraitWho = (st) => (st.people === 2 ? 'multiple people' : '1 person');
 const portrait = {
   id: 'portrait', title: 'Portrait keychain', tile: '#FFD3B0', stageClass: 'tall port', baseColor: (st) => (st.people === 2 ? '#1C1C1C' : '#FFFFFF'),
@@ -786,9 +801,10 @@ const portrait = {
   h1: 'Your face, as a keychain', lede: 'Send us a photo and we draw it as a full-colour cartoon keychain. Just you, or a few of you together.',
   from: tk(PRICES.portrait),
   nameField: null,
-  init: (name) => ({ name, people: 1, photos: [], pages: 2, details: '' }),
+  init: (name) => ({ name, people: 1, photos: [], pages: 2, details: '', backOn: false, backText: '', ...NFC_INIT }),
   photoMax: (st) => portraitMax(st),
-  // 1 person takes up to 2 photos: going back from "Multiple people" keeps only the first 2.
+  back: (st) => backFace(st, inkOn(st.people === 2 ? '#1C1C1C' : '#FFFFFF'), { w: 140, mid: true }),
+  // Multiple people takes up to 4 photos: switching to it keeps only the first 4.
   onSet(st, key) { if (key === 'people') st.photos = st.photos.slice(0, portraitMax(st)); },
   // Live preview: an example photo and an arrow on the left stay still (stageExtra), and the finished
   // keychain on the right turns like the other keychains.
@@ -799,28 +815,30 @@ const portrait = {
   stageExtra: (st) => { const [photo, , w, h] = PORTRAIT_EX[st.people] || PORTRAIT_EX[1]; return `<div class="pt-ex" aria-hidden="true" style="position:absolute;left:10px;top:50%;transform:translateY(-46%);z-index:2;display:flex;align-items:center;pointer-events:none">
       <img src="${photo}" alt="" width="${w}" height="${h}" style="display:block;object-fit:cover;border-radius:6px;box-shadow:0 6px 14px rgba(20,20,20,.18)">
       ${PORTRAIT_ARROW}
-    </div>`; },
+    </div>${st.nfc ? nfcPhone(st, 'portrait', 'nfc-phone side', 'right:14px;top:50%;margin-top:-60px') : ''}`; },
   chips: (st) => ({ br: st.photos.length ? `${st.photos.length} photo${st.photos.length === 1 ? '' : 's'} added` : 'Example' }),
   options: (st) => `
-    ${choice('people', st.people, [{ v: 1, label: '1 person', sub: tk(PRICES.portrait) }, { v: 2, label: 'Multiple people', sub: tk(PRICES.portraitTwo) }], 'grid2', 'How many people')}
+    ${choice('people', st.people, [{ v: 1, label: '1 person', sub: `${tk(PRICES.portrait)} per photo` }, { v: 2, label: 'Multiple people', sub: tk(PRICES.portraitTwo) }], 'grid2', 'How many people')}
     <div>
       <div class="field-head" style="margin-bottom:8px"><span class="label">Your photo${st.people === 2 ? 's' : ''}</span><span class="small muted">${st.photos.length}/${portraitMax(st)}</span></div>
       <div class="grid4">
-        ${st.photos.map((u, i) => `<span style="position:relative;border-radius:10px;overflow:hidden;aspect-ratio:3/4"><img src="${u}" alt="Photo ${i + 1}" style="width:100%;height:100%;object-fit:cover"></span>`).join('')}
+        ${st.photos.map((u, i) => `<span class="upthumb"><img src="${u}" alt="Photo ${i + 1}"><button type="button" class="upx" data-act="rmphoto" data-val="${i}" aria-label="Remove photo ${i + 1}">✕</button></span>`).join('')}
         ${st.photos.length < portraitMax(st) ? `<label style="position:relative;aspect-ratio:3/4;border-radius:10px;border:2px dashed #CFCEC7;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:12px;font-weight:600">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add
           <input type="file" accept="image/*" multiple data-photos style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}
-        ${st.photos.length ? `<button type="button" class="opt" data-act="clearphotos" style="aspect-ratio:3/4;font-size:12px">Clear</button>` : ''}
+        ${st.photos.length ? `<button type="button" class="opt" data-act="clearphotos" style="aspect-ratio:3/4;font-size:12px">Remove all</button>` : ''}
       </div>
-      <p class="small muted" style="margin:8px 0 0">A clear, front-facing photo works best${st.people === 2 ? '. Everyone can be in one photo, or add a photo for each person' : ''}. Your photo${st.people === 2 ? 's are' : ' is'} sent to us with your order, and we draw ${st.people === 2 ? 'you all' : 'you'} from it.</p>
+      <p class="small muted" style="margin:8px 0 0">A clear, front-facing photo works best${st.people === 2 ? '. Everyone can be in one photo, or add a photo for each person' : ''}. ${st.people === 2 ? 'Your photos are sent to us with your order, and we draw you all together on one keychain.' : `Each photo becomes its own keychain, ${tk(PRICES.portrait)} each. Want everyone on one keychain? Choose Multiple people.`}</p>
     </div>
     <label class="stack" style="gap:4px"><span class="label">Anything we should add? <span class="muted" style="font-weight:400">(optional)</span></span>
-      <input class="input" data-bind="details" maxlength="60" value="${esc(st.details || '')}" placeholder="e.g. Argentina jersey, glasses, pink flowers on the dress" autocomplete="off"></label>`,
-  lines: (st) => [[`Portrait keychain · ${portraitWho(st)}`, st.people === 2 ? PRICES.portraitTwo : PRICES.portrait]],
-  price: (st) => (st.people === 2 ? PRICES.portraitTwo : PRICES.portrait),
-  label: (st) => `Portrait keychain · ${portraitWho(st)}`,
-  spec: (st) => { const n = st.photos?.length || st.photoCount || 0; return `${n ? `${n} photo${n === 1 ? '' : 's'} chosen` : 'photo to send on WhatsApp'}${(st.details || '').trim() ? ` · "${st.details.trim()}"` : ''}`; },
-  check: () => '',
+      <input class="input" data-bind="details" maxlength="60" value="${esc(st.details || '')}" placeholder="e.g. Argentina jersey, glasses, pink flowers on the dress" autocomplete="off"></label>
+    ${nfcOpt(st)}
+    ${backOpt(st)}`,
+  lines: (st) => [[st.people === 2 ? 'Portrait keychain · multiple people' : `Portrait keychain · ${portraitN(st)} photo${portraitN(st) === 1 ? '' : 's'} × ${tk(PRICES.portrait)}`, portraitBase(st)], ...nfcLine(st), ...backLine(st)],
+  price: (st) => portraitBase(st) + nfcPrice(st) + backPrice(st),
+  label: (st) => (st.people === 2 ? 'Portrait keychain · multiple people' : `Portrait keychain${portraitN(st) > 1 ? ` × ${portraitN(st)}` : ''} · 1 person each`),
+  spec: (st) => { const n = st.photos?.length || st.photoCount || 0; return `${n ? `${n} photo${n === 1 ? '' : 's'} chosen` : 'photo to send on WhatsApp'}${(st.details || '').trim() ? ` · "${st.details.trim()}"` : ''}${st.nfc ? ' · ' + nfcSpec(st) : ''}${backSpec(st)}`; },
+  check: (st) => nfcCheck(st) || backCheck(st),
   facts: [['Full colour', 'drawn from your photo'], ['1 or more', 'people'], ['COD', 'bKash · Nagad']],
 };
 
@@ -839,8 +857,10 @@ const custom = {
   h1: 'Your idea, made into a keychain', lede: `Tell us what you want: names, a message, a pet, a car, your colours. We design it and print it for a fixed ${tk(PRICES.custom)}.`,
   from: tk(PRICES.custom),
   nameField: null,
-  init: (name) => ({ name, ex: 0, idea: '', photos: [], pages: CUSTOM_MAX }),
+  init: (name) => ({ name, ex: 0, idea: '', photos: [], pages: CUSTOM_MAX, backOn: false, backText: '', ...NFC_INIT }),
+  stageExtra: (st) => (st.nfc ? nfcPhone(st, 'custom', 'nfc-phone side', 'right:14px;top:50%;margin-top:-60px') : ''),
   photoMax: () => CUSTOM_MAX,
+  back: (st) => backFace(st, inkOn(customEx(st)[3]), { w: Math.min(200, customEx(st)[1] * .8), mid: true }),
   preview: (st, thumb = false) => { const [src, w, h, , label] = customEx(st), k = thumb ? .8 : 1;
     return `<img src="${src}" alt="Example custom keychain: ${esc(label.toLowerCase())}" width="${Math.round(w * k)}" height="${Math.round(h * k)}" style="display:block" draggable="false">`; },
   chips: (st) => ({ br: st.photos.length ? `${st.photos.length} picture${st.photos.length === 1 ? '' : 's'} added` : 'Example we made' }),
@@ -853,20 +873,22 @@ const custom = {
     <div>
       <div class="field-head" style="margin-bottom:8px"><span class="label">Pictures to copy from <span class="muted" style="font-weight:400">(optional)</span></span><span class="small muted">${st.photos.length}/${CUSTOM_MAX}</span></div>
       <div class="grid4">
-        ${st.photos.map((u, i) => `<span style="position:relative;border-radius:10px;overflow:hidden;aspect-ratio:3/4"><img src="${u}" alt="Picture ${i + 1}" style="width:100%;height:100%;object-fit:cover"></span>`).join('')}
+        ${st.photos.map((u, i) => `<span class="upthumb"><img src="${u}" alt="Picture ${i + 1}"><button type="button" class="upx" data-act="rmphoto" data-val="${i}" aria-label="Remove picture ${i + 1}">✕</button></span>`).join('')}
         ${st.photos.length < CUSTOM_MAX ? `<label style="position:relative;aspect-ratio:3/4;border-radius:10px;border:2px dashed #CFCEC7;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:12px;font-weight:600">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add
           <input type="file" accept="image/*" multiple data-photos style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}
-        ${st.photos.length ? `<button type="button" class="opt" data-act="clearphotos" style="aspect-ratio:3/4;font-size:12px">Clear</button>` : ''}
+        ${st.photos.length ? `<button type="button" class="opt" data-act="clearphotos" style="aspect-ratio:3/4;font-size:12px">Remove all</button>` : ''}
       </div>
       <p class="small muted" style="margin:8px 0 0">A design you like, a logo, a pet, a car… Pictures are sent to us with your order. We message you a preview before printing.</p>
-    </div>`,
-  lines: () => [['Custom design keychain', PRICES.custom]],
-  price: () => PRICES.custom,
+    </div>
+    ${nfcOpt(st)}
+    ${backOpt(st)}`,
+  lines: (st) => [['Custom design keychain', PRICES.custom], ...nfcLine(st), ...backLine(st)],
+  price: (st) => PRICES.custom + nfcPrice(st) + backPrice(st),
   label: () => 'Custom design keychain',
   spec: (st) => { const n = st.photos?.length || st.photoCount || 0, idea = (st.idea || '').trim().replace(/\s+/g, ' ');
-    return [idea ? `"${idea}"` : '', n ? `${n} picture${n === 1 ? '' : 's'} added` : ''].filter(Boolean).join(' · ') || 'idea to send on WhatsApp'; },
-  check: (st) => ((st.idea || '').trim() || st.photos.length ? '' : 'Tell us what to make: describe your design or add a picture.'),
+    return [idea ? `"${idea}"` : '', n ? `${n} picture${n === 1 ? '' : 's'} added` : ''].filter(Boolean).join(' · ') + (st.nfc ? ' · ' + nfcSpec(st) : '') + backSpec(st) || 'idea to send on WhatsApp'; },
+  check: (st) => ((st.idea || '').trim() || st.photos.length ? nfcCheck(st) || backCheck(st) : 'Tell us what to make: describe your design or add a picture.'),
   facts: [['Your idea', 'we design it'], [tk(PRICES.custom), 'fixed price'], ['COD', 'bKash · Nagad']],
 };
 
@@ -879,7 +901,7 @@ for (const p of Object.values(PRODUCTS)) {
 }
 // The backpack keyring stays in PRODUCTS so old orders and design links still open, but it isn't listed.
 // Products listed in the shop. The rest (plate, doriee, book, nfc, bag) stay in PRODUCTS so their links and old bags still work.
-export const ORDER = ['name', 'clicker', 'custom', 'portrait'];
+export const ORDER = ['name', 'clicker', 'custom', 'portrait', 'nfc', 'doriee', 'plate', 'bag', 'book'];
 // Product photo on each shop card.
-export const CARD_IMG = { name: 'assets/cards/name.jpg', clicker: 'assets/cards/clicker.jpg', custom: 'assets/cards/custom.jpg', portrait: 'assets/cards/portrait.jpg' };
+export const CARD_IMG = { name: 'assets/cards/name.jpg', clicker: 'assets/cards/clicker.jpg', custom: 'assets/cards/custom.jpg', portrait: 'assets/cards/portrait.jpg', nfc: 'assets/cards/nfc.jpg', doriee: 'assets/cards/doriee.jpg', plate: 'assets/cards/plate.jpg', bag: 'assets/cards/bag.jpg', book: 'assets/cards/book.jpg' };
 export { SHOP };
