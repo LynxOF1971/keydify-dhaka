@@ -553,3 +553,6 @@ button, a, input, textarea, label { touch-action: manipulation; }
 .dock .stage.port > .pv { transform: scale(.52); }
 .dock .stage.book-fit > .pv { transform: scale(.85); }
 .bar .cta { white-space: nowrap; }
+
+/* Membership card: the shop's card design as a picture. */
+.member-card.member-card { background: #111; width: 92px; height: auto; aspect-ratio: 2000 / 1106; padding: 0; border-radius: 6px; display: block; object-fit: cover; box-shadow: 0 4px 10px rgba(0,0,0,.35); }
