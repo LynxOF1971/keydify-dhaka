@@ -556,3 +556,16 @@ button, a, input, textarea, label { touch-action: manipulation; }
 
 /* Membership card: the shop's card design as a picture. */
 .member-card.member-card { background: #111; width: 92px; height: auto; aspect-ratio: 2000 / 1106; padding: 0; border-radius: 6px; display: block; object-fit: cover; box-shadow: 0 4px 10px rgba(0,0,0,.35); }
+
+/* Gold NFC stamp on the order design page: a round seal that pulses and catches the light. */
+.nfc-stamp { position: relative; flex: none; width: 58px; height: 58px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #FFF3B0, #F2C94C 40%, #B8860B 100%); color: #5A3D00; overflow: hidden;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px #D4A017, 0 6px 16px rgba(184,134,11,.45); transform: rotate(-12deg); animation: nfcStamp 1.8s ease-in-out infinite; }
+.nfc-stamp::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; border: 1.5px dashed rgba(90,61,0,.55); }
+.nfc-stamp::after { content: ''; position: absolute; top: -20%; left: -60%; width: 40%; height: 140%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.85), transparent);
+  transform: rotate(20deg); animation: nfcShine 2.4s ease-in-out infinite; }
+.nfc-stamp b { font-size: 15px; font-weight: 900; letter-spacing: .06em; line-height: 1; }
+.nfc-stamp i { font-size: 8px; font-style: normal; font-weight: 800; letter-spacing: .2em; margin-top: 2px; }
+@keyframes nfcStamp { 0%, 100% { transform: rotate(-12deg) scale(1); } 50% { transform: rotate(-6deg) scale(1.1); } }
+@keyframes nfcShine { 0%, 40% { left: -60%; } 80%, 100% { left: 130%; } }
+@media (prefers-reduced-motion: reduce) { .nfc-stamp, .nfc-stamp::after { animation: none; } }
