@@ -54,6 +54,12 @@ export const BIG_ORDER = [
   { from: 4500, off: 200 },
 ];
 
+// Advance to pay before we print, by the order total:
+// below ৳1,000 → the delivery charge; ৳1,000–1,650 → ৳100; ৳1,651–2,000 → ৳200; ৳2,001–3,000 → ৳300; … ৳5,001–6,000 → ৳600;
+// above ৳6,000 → 30% (rounded up to the next ৳10).
+export const ADVANCE = (total, delivery) => (total <= 0 ? 0 : total < 1000 ? delivery : total <= 1650 ? 100
+  : total <= 6000 ? Math.max(200, Math.ceil(total / 1000) * 100) : Math.ceil(total * 0.3 / 10) * 10);
+
 export const PRICES = {
   clickerFirstKey: 150, // English letters
   clickerFirstKeyBn: 200, // Bangla letters

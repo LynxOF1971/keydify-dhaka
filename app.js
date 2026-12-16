@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER } from './config.js?v=20261215-16';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-16';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-22';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-22';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -23,7 +23,7 @@ const MATERIAL_HTML = `<section class="card tight info-card">
 </section>`;
 const PAYMENT_HTML = `<section class="card tight info-card" lang="bn">
   <p><b>💙 Product-এর মূল্য সম্পূর্ণ Cash on Delivery-তেই পরিশোধ করতে পারবেন।</b></p>
-  <p>যেহেতু product-টি আপনার জন্য customised করে তৈরি করা হবে, তাই শুধু delivery charge-টুকু advance করতে হবে। 🚚</p>
+  <p>যেহেতু product-টি আপনার জন্য customised করে তৈরি করা হবে, তাই order confirm করতে <span id="advnote">অল্প কিছু টাকা advance করতে হবে (কত টাকা, তা Bag-এ দেখাবে)</span>। 🚚</p>
   <p>বাকি product-এর টাকা delivery পাওয়ার পর pay করবেন। ✅</p>
 </section>`;
 
@@ -295,13 +295,13 @@ function goToProblem(err) {
 let form = store.get('ly-customer', { name: '', phone: '', address: '', area: 'dhaka', pay: 'cod', trx: '', note: '' });
 let formTried = false;
 const freeFrom = (area) => (area === 'dhaka' ? DELIVERY.freeDhakaFrom : DELIVERY.freeOutsideFrom) || 0;
-const totals = () => {
-  const count = cartCount(), sub = cart.reduce((a, i) => a + i.unit * i.qty, 0);
-  const need = memberState() === 'yes' && MEMBERSHIP?.freeDeliveryFrom ? MEMBERSHIP.freeDeliveryFrom : freeFrom(form.area);
+const totals = () => calcTotals(cartCount(), cart.reduce((a, i) => a + i.unit * i.qty, 0), form.area, memberState() === 'yes');
+// The whole price calculation, also used by the memo (invoice) page.
+const calcTotals = (count, sub, area, isMember) => {
+  const need = isMember && MEMBERSHIP?.freeDeliveryFrom ? MEMBERSHIP.freeDeliveryFrom : freeFrom(area);
   const free = need > 0 && sub >= need;
-  const charge = count === 0 ? 0 : form.area === 'dhaka' ? DELIVERY.dhaka : DELIVERY.outside, fee = free ? 0 : charge;
+  const charge = count === 0 ? 0 : area === 'dhaka' ? DELIVERY.dhaka : DELIVERY.outside, fee = free ? 0 : charge;
   // Members (phone found in the membership sheet) get a discount instead of the free card.
-  const isMember = memberState() === 'yes';
   const tiers = [...(MEMBERSHIP?.discounts || [])].sort((x, y) => y.from - x.from);
   const tier = isMember ? tiers.find((d) => sub >= d.from) : null;
   const pct = tier ? tier.percent : 0, full = Math.round(sub * pct / 100), max = MEMBERSHIP?.maxOff || 0;
@@ -313,7 +313,7 @@ const totals = () => {
   const big = [...(BIG_ORDER || [])].sort((x, y) => y.from - x.from), bigTier = big.find((b) => sub >= b.from), bigOff = bigTier ? bigTier.off : 0;
   const bigNext = big.filter((b) => sub < b.from).pop() || null;
   const raw = sub - off - bigOff + fee, round = raw % 10;
-  return { count, sub, free, charge, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: raw - round, round, bigOff, bigNext, bigShort: bigNext ? bigNext.from - sub : 0, saved: (free ? charge : 0) + off + bigOff + round,
+  return { count, sub, free, charge, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: raw - round, advance: ADVANCE(raw - round, charge), round, bigOff, bigNext, bigShort: bigNext ? bigNext.from - sub : 0, saved: (free ? charge : 0) + off + bigOff + round,
     card, cardFrom, cardShort: cardFrom > 0 ? Math.max(0, cardFrom - sub) : 0,
     isMember, pct, off, capped, offLabel: capped ? `${pct}%, max ${tk(max)}` : `${pct}%`, next, nextShort: next ? next.from - sub : 0 };
 };
@@ -354,6 +354,13 @@ const unb64u = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replac
 const designLink = (id) => {
   const items = cart.map((i) => { const { photos, ...s } = i.st; return { p: i.pid, s, q: i.qty }; });
   return `${location.origin}${location.pathname}#/v/${b64u(JSON.stringify({ id, items }))}`;
+};
+// Memo (invoice) link for the shop: the items plus the customer's details. Only the shop can open it
+// (username, password and a code sent to the shop's email), and every price is worked out again there.
+const memoLink = (id, at) => {
+  const items = cart.map((i) => { const { photos, ...s } = i.st; return { p: i.pid, s, q: i.qty }; });
+  const c = { n: form.name.trim(), ph: form.phone.trim(), a: form.address.trim(), ar: form.area, no: form.note.trim() };
+  return `${location.origin}${location.pathname}#/m/${b64u(JSON.stringify({ id, at, items, c }))}`;
 };
 const phoneOk = (v) => /^(?:\+?88)?01[3-9]\d{8}$/.test(v.replace(/[০-৯]/g, (c) => c.charCodeAt(0) - 0x09E6).replace(/[\s-]/g, ''));
 function formErrors() {
@@ -428,6 +435,8 @@ function refreshTotals() {
   if (t.bigNext && !t.short) {
     document.getElementById('freenote').insertAdjacentHTML('beforeend', `<a class="note" href="#/" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px;margin-top:8px"><span>Add <b>${tk(t.bigShort)}</b> more and get <b>${tk(t.bigNext.off)} off</b> your order</span><b style="white-space:nowrap">+ Add</b></a>`);
   }
+  const adv = document.getElementById('advnote');
+  if (adv && t.advance) adv.innerHTML = `শুধু <b>${tk(t.advance)}</b> advance করতে হবে`;
   document.getElementById('totals').innerHTML = `
     <div class="row"><span class="muted">Items (${t.count})</span><span>${tk(t.sub)}</span></div>
     ${t.card ? `<div class="row"><span class="muted">🎁 ${MEMBER_CARD}</span><span>Free</span></div>` : ''}
@@ -437,6 +446,7 @@ function refreshTotals() {
     ${t.bigOff ? `<div class="row saving"><span>Loyal membership discount</span><span>−${tk(t.bigOff)}</span></div>` : ''}
     ${t.round ? `<div class="row saving"><span>Rounded off</span><span>−${tk(t.round)}</span></div>` : ''}
     <div class="row total"><span>Total</span><span>${tk(t.total)}</span></div>
+    ${t.advance ? `<div class="row"><span class="muted">Advance to pay now</span><b>${tk(t.advance)}</b></div><div class="row"><span class="muted">Pay on delivery</span><span>${tk(t.total - t.advance)}</span></div>` : ''}
     ${t.saved ? `<p class="saved-note">🎉 You saved <b>${tk(t.saved)}</b> on this order</p>` : ''}`;
   document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">Total</p><p class="amount">${tk(t.total)}</p></div>
     <button type="button" class="cta" data-act="place" style="flex:1;background:#25D366;font-size:15px">Order on WhatsApp</button>`;
@@ -513,10 +523,11 @@ async function placeOrder() {
     '', `Items: ${tk(t.sub)}`, `Delivery (${form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka'}): ${tk(t.charge)}`,
     ...(t.free && t.charge ? [`Free delivery: −${tk(t.charge)}`] : []), ...(t.off ? [`Member discount (${t.offLabel}): −${tk(t.off)}`] : []),
     ...(t.bigOff ? [`Loyal membership discount: −${tk(t.bigOff)}`] : []), ...(t.round ? [`Rounded off: −${tk(t.round)}`] : []),
-    `Total: ${tk(t.total)}`, ...(t.saved ? [`Customer saved: ${tk(t.saved)}`] : []), '',
+    `Total: ${tk(t.total)}`, ...(t.advance ? [`Advance: ${tk(t.advance)}`, `Pay on delivery: ${tk(t.total - t.advance)}`] : []), ...(t.saved ? [`Customer saved: ${tk(t.saved)}`] : []), '',
     `Name: ${form.name.trim()}`, `Phone: ${form.phone.trim()}`, `Address: ${form.address.trim()}`,
     ...(form.note.trim() ? [`Note: ${form.note.trim()}`] : []),
     '', `See my design (3D preview):`, designLink(id),
+    '', `Memo (for Keydify):`, memoLink(id, d.toISOString()),
     ...(photos ? ['', `I will send ${photos} photo${photos === 1 ? '' : 's'} for the photobook in this chat.`] : []),
     ...(portraits ? ['', `I will send the photo${portraits > 1 ? 's' : ''} for the portrait keychain${portraits > 1 ? 's' : ''} in this chat.`] : []),
     ...(customPics ? ['', `I will send the pictures for my custom design in this chat.`] : []),
@@ -628,7 +639,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-16');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-22');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -669,6 +680,8 @@ function parse() {
   if (h === 'done') return { name: 'done' };
   const v = h.match(/^v\/([\w-]+)/);
   if (v) return { name: 'view', code: v[1] };
+  const mm = h.match(/^m\/([\w-]+)/);
+  if (mm) return { name: 'memo', code: mm[1] };
   return { name: 'home' };
 }
 function render() {
@@ -679,6 +692,7 @@ function render() {
   else if (route.name === 'product') renderProduct(route.pid);
   else if (route.name === 'bag') renderBag();
   else if (route.name === 'view') renderView(route.code);
+  else if (route.name === 'memo') import('./memo.js?v=20261215-22').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);

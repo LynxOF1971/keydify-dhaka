@@ -15,6 +15,7 @@ function doPost(e) {
   try {
     const order = JSON.parse(e?.postData?.contents || '{}');
     if (order.kind === 'photo') return savePhoto_(order);
+    if (order.kind === 'memo-code' || order.kind === 'invoice') return memo_(order);
     if (![order.id, order.name, order.phone, order.address, order.items].every((value) => String(value || '').trim())) {
       return ContentService.createTextOutput('missing required order fields');
     }
@@ -148,4 +149,52 @@ function json_(value) {
 // Run this once from the editor to give the script access to Drive (for portrait photos).
 function authorizeDrive() {
   DriveApp.getRootFolder();
+}
+
+// ── Memo (invoice) page ──
+// Only the website's Cloudflare worker can use these. The worker makes a random key and sends it every time;
+// the first key this script receives is kept as the MEMO_KEY script property, and after that only that key
+// works. (To start over, delete MEMO_KEY in Project Settings → Script properties.) The worker checks the shop's
+// username and password; this script emails the 6-digit login code and saves finished invoices.
+const MEMO_EMAIL = 'keydify@gmail.com';
+const INVOICE_FOLDER = 'Invoice';
+function memo_(p) {
+  const props = PropertiesService.getScriptProperties(), sent = String(p.key || '');
+  let key = props.getProperty('MEMO_KEY');
+  if (!key && /^[\w-]{40,64}$/.test(sent)) { props.setProperty('MEMO_KEY', sent); key = sent; }
+  if (!key || sent !== key) return json_({ ok: false });
+  if (p.kind === 'memo-code') {
+    const code = String(p.code || '');
+    if (!/^\d{6}$/.test(code)) return json_({ ok: false });
+    const setting = p.reason === 'set';
+    MailApp.sendEmail(MEMO_EMAIL, (setting ? 'Keydify memo: set your password, code ' : 'Keydify memo login code: ') + code,
+      (setting ? 'Someone asked to set the Keydify memo username and password. Your code is ' : 'Your Keydify memo login code is ') + code + '.\nIt works for 5 minutes.\n\n'
+      + (setting ? 'If this was not you, ignore this email: nothing changes without this code.' : 'If you did not try to log in, someone knows the memo password: open a memo link and choose "Forgot password" to set a new one.'));
+    return json_({ ok: true });
+  }
+  // Invoice: HTML from the memo page → PDF in Invoice / <Mon yyyy>, named by the customer's phone number.
+  const phone = String(p.phone || '').replace(/\D/g, '');
+  let html = String(p.html || '');
+  if (!/^01\d{9}$/.test(phone) || !html || html.length > 5000000) return json_({ ok: false });
+  // Customer photos are referenced as drive:FILE_ID and put into the PDF from Drive.
+  html = html.replace(/src="drive:([\w-]{20,80})"/g, function (m, id) {
+    try { const b = DriveApp.getFileById(id).getBlob(); return 'src="data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) + '"'; }
+    catch (err) { return 'src=""'; }
+  });
+  const month = Utilities.formatDate(new Date(), 'Asia/Dhaka', 'MMM yyyy');
+  const top = folder_(DriveApp.getRootFolder(), INVOICE_FOLDER), folder = folder_(top, month);
+  let name = phone + '.pdf', n = 1;
+  while (folder.getFilesByName(name).hasNext()) name = phone + ' (' + (++n) + ').pdf';
+  const pdf = Utilities.newBlob(html, 'text/html', phone + '.html').getAs('application/pdf').setName(name);
+  const file = folder.createFile(pdf);
+  return json_({ ok: true, url: file.getUrl(), name: name, folder: INVOICE_FOLDER + ' / ' + month });
+}
+function folder_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+// Run once from the editor after pasting, so the script may send email and save invoices.
+function authorizeMemo() {
+  DriveApp.getRootFolder();
+  MailApp.getRemainingDailyQuota();
 }
