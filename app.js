@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-13';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-13';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-14';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-14';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -309,7 +309,9 @@ const totals = () => {
   const next = isMember ? tiers.filter((d) => sub < d.from).pop() : null;
   const cardFrom = isMember ? 0 : MEMBERSHIP?.cardFrom || 0;
   const card = cardFrom > 0 && sub >= cardFrom;
-  return { count, sub, free, charge, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: sub - off + fee, saved: (free ? charge : 0) + off,
+  // The final total drops its last digit to 0 (1206 → 1200).
+  const raw = sub - off + fee, round = raw % 10;
+  return { count, sub, free, charge, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: raw - round, round, saved: (free ? charge : 0) + off + round,
     card, cardFrom, cardShort: cardFrom > 0 ? Math.max(0, cardFrom - sub) : 0,
     isMember, pct, off, capped, offLabel: capped ? `${pct}%, max ${tk(max)}` : `${pct}%`, next, nextShort: next ? next.from - sub : 0 };
 };
@@ -427,6 +429,7 @@ function refreshTotals() {
     <div class="row"><span class="muted">Delivery · ${form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'}</span><span>${tk(t.charge)}</span></div>
     ${t.free && t.charge ? `<div class="row saving"><span>Free delivery${t.isMember && MEMBERSHIP?.freeDeliveryFrom ? ' (member)' : ''}</span><span>−${tk(t.charge)}</span></div>` : ''}
     ${t.off ? `<div class="row saving"><span>★ Member discount (${t.offLabel})</span><span>−${tk(t.off)}</span></div>` : ''}
+    ${t.round ? `<div class="row saving"><span>Rounded off</span><span>−${tk(t.round)}</span></div>` : ''}
     <div class="row total"><span>Total</span><span>${tk(t.total)}</span></div>
     ${t.saved ? `<p class="saved-note">🎉 You saved <b>${tk(t.saved)}</b> on this order</p>` : ''}`;
   document.getElementById('bar').innerHTML = `<div class="info"><p class="sub">Total</p><p class="amount">${tk(t.total)}</p></div>
@@ -618,7 +621,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-13');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-14');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
