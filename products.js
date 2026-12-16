@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-11';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-12';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -432,7 +432,7 @@ const book = {
   chips: (st) => ({ bl: `${st.photos.length} of ${st.pages} photos added` }),
   options: (st) => `
     <h2><span class="step">1</span> Photos</h2>
-    ${choice('pages', st.pages, Array.from({ length: PRICES.bookMaxPages - PRICES.bookBasePages + 1 }, (_, i) => PRICES.bookBasePages + i).map((n) => ({ v: n, label: `<span style="font-size:18px">${n}</span>`, sub: tk(PRICES.bookBase + (n - 4) * PRICES.bookExtraPage) })), 'grid3', `Pages · <span>4 included, ${tk(PRICES.bookExtraPage)} per extra page</span>`)}
+    ${choice('pages', st.pages, [PRICES.bookBasePages, PRICES.bookMaxPages].map((n) => ({ v: n, label: `<span style="font-size:18px">${n}</span>`, sub: tk(PRICES.bookBase + (n - 4) * PRICES.bookExtraPage) })), 'grid2', `Pages · <span>4 or 6 pages</span>`)}
     <div>
       <div class="field-head" style="margin-bottom:8px"><span class="label">Your photos <span class="muted" style="font-weight:400">· ${tk(PRICES.bookPhoto)} each</span></span><span class="small muted">${st.photos.length}/${st.pages}</span></div>
       <div class="grid4">
