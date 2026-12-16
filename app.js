@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-26';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-26';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-27';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-27';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -351,16 +351,12 @@ const memberCardHTML = () => `<article class="item member-item">
 // Payload for the design link: every item's settings, so the shop can open the exact preview.
 const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
-const designLink = (id) => {
-  const items = cart.map((i) => { const { photos, ...s } = i.st; return { p: i.pid, s, q: i.qty }; });
-  return `${location.origin}${location.pathname}#/v/${b64u(JSON.stringify({ id, items }))}`;
-};
-// Memo (invoice) link for the shop: the items plus the customer's details. Only the shop can open it
-// (username, password and a code sent to the shop's email), and every price is worked out again there.
-const memoLink = (id, at) => {
+// The design link also carries the order time and the customer's delivery details, so the shop's
+// "Open memo" button on the design page can make the invoice (the memo itself needs the shop's login).
+const designLink = (id, at) => {
   const items = cart.map((i) => { const { photos, ...s } = i.st; return { p: i.pid, s, q: i.qty }; });
   const c = { n: form.name.trim(), ph: form.phone.trim(), a: form.address.trim(), ar: form.area, no: form.note.trim() };
-  return `${location.origin}${location.pathname}#/m/${b64u(JSON.stringify({ id, at, items, c }))}`;
+  return `${location.origin}${location.pathname}#/v/${b64u(JSON.stringify({ id, at, items, c }))}`;
 };
 const phoneOk = (v) => /^(?:\+?88)?01[3-9]\d{8}$/.test(v.replace(/[০-৯]/g, (c) => c.charCodeAt(0) - 0x09E6).replace(/[\s-]/g, ''));
 function formErrors() {
@@ -472,6 +468,17 @@ async function uploadPhoto(dataUrl, id, n) {
   } catch { return null; } finally { clearTimeout(timer); }
 }
 let placing = false;
+// The waiting screen in the new tab while the customer's photos upload, before WhatsApp opens.
+const SENDING_HTML = (n) => `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Opening WhatsApp…</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#121212;color:#fff;font-family:system-ui,-apple-system,sans-serif;text-align:center}
+.w{padding:32px 24px;max-width:340px}.logo{width:120px;margin:0 auto 34px;display:block}
+.ring{width:74px;height:74px;margin:0 auto 26px;border-radius:50%;border:6px solid #2A2A2A;border-top-color:#DDF2A6;animation:s 0.9s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}h1{font-size:22px;margin:0 0 10px}p{margin:0;color:#B9B9B4;font-size:15px;line-height:1.5}
+.bar{height:6px;border-radius:6px;background:#2A2A2A;overflow:hidden;margin:26px 0 12px}.bar i{display:block;height:100%;width:40%;background:#25D366;border-radius:6px;animation:b 1.4s ease-in-out infinite}
+@keyframes b{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}small{color:#7d7d78;font-size:12px}</style></head>
+<body><div class="w"><img class="logo" src="${location.origin}${location.pathname.replace(/[^/]*$/, '')}brand/logo.png" alt="Keydify Dhaka"><div class="ring"></div>
+<h1>Sending your photo${n > 1 ? 's' : ''}…</h1><p>Uploading ${n > 1 ? `${n} photos` : 'your photo'} so we can draw it. WhatsApp opens by itself in a moment.</p>
+<div class="bar"><i></i></div><small>Please keep this page open.</small></div></body></html>`;
 async function placeOrder() {
   if (placing) return;
   formTried = true;
@@ -503,7 +510,7 @@ async function placeOrder() {
   if (withPics.length) {
     placing = true;
     tab = window.open('', '_blank');
-    if (tab) { tab.opener = null; tab.document.title = 'Opening WhatsApp…'; tab.document.body.innerHTML = '<p style="font:16px system-ui;padding:24px">Sending your photo… WhatsApp opens in a moment.</p>'; }
+    if (tab) { tab.opener = null; tab.document.title = 'Opening WhatsApp…'; tab.document.write(SENDING_HTML(withPics.reduce((a, i) => a + i.pics.length, 0))); tab.document.close(); }
     const btn = document.querySelector('[data-act=place]'); if (btn) { btn.disabled = true; btn.textContent = 'Sending your photo…'; }
     let n = 0;
     picLinks = await Promise.all(withPics.map((i) => Promise.all(i.pics.map((u) => uploadPhoto(u, id, ++n)))));
@@ -526,8 +533,7 @@ async function placeOrder() {
     `Total: ${tk(t.total)}`, ...(t.advance ? [`Advance: ${tk(t.advance)}`, `Pay on delivery: ${tk(t.total - t.advance)}`] : []), ...(t.saved ? [`Customer saved: ${tk(t.saved)}`] : []), '',
     `Name: ${form.name.trim()}`, `Phone: ${form.phone.trim()}`, `Address: ${form.address.trim()}`,
     ...(form.note.trim() ? [`Note: ${form.note.trim()}`] : []),
-    '', `See my design (3D preview):`, designLink(id),
-    '', `Memo (for Keydify):`, memoLink(id, d.toISOString()),
+    '', `See my design (3D preview):`, designLink(id, d.toISOString()),
     ...(photos ? ['', `I will send ${photos} photo${photos === 1 ? '' : 's'} for the photobook in this chat.`] : []),
     ...(portraits ? ['', `I will send the photo${portraits > 1 ? 's' : ''} for the portrait keychain${portraits > 1 ? 's' : ''} in this chat.`] : []),
     ...(customPics ? ['', `I will send the pictures for my custom design in this chat.`] : []),
@@ -539,7 +545,7 @@ async function placeOrder() {
     items: [...cart.map((i) => `${i.qty} × ${i.label}`), ...(t.card ? [`1 × ${MEMBER_CARD} (free gift)`] : []),
       ...(t.isMember ? [`★ Member${t.off ? `: ${t.offLabel} discount −${t.off}` : ''}`] : [])].join('\n'),
     details: cart.map((i) => `${i.label}: ${i.spec}${linkOf(i).map((u, k) => ` · photo ${k + 1}: ${u}`).join('')}`).join('\n'),
-    sub: t.sub, delivery: t.free ? 0 : t.fee, total: t.total, photos, note: form.note.trim(), link: designLink(id),
+    sub: t.sub, delivery: t.free ? 0 : t.fee, total: t.total, photos, note: form.note.trim(), link: designLink(id, d.toISOString()),
   });
   store.set('ly-last-order', order);
   cart = []; saveCart(); formTried = false;
@@ -595,6 +601,8 @@ function cleanState(pid, s) {
   if (pid === 'book') st.page = Math.min(st.page, st.pages - 1);
   return st;
 }
+// Marks an item that has an NFC chip, so the shop sees it at a glance on the order design page.
+const NFC_BADGE = '<span style="align-self:flex-start;display:inline-flex;align-items:center;gap:6px;background:#121212;color:#DDF2A6;font-size:12px;font-weight:800;letter-spacing:.08em;border-radius:20px;padding:5px 11px;margin-bottom:4px">📶 NFC CHIP</span>';
 function renderView(code) {
   let data;
   try { data = JSON.parse(unb64u(code)); } catch { data = null; }
@@ -615,13 +623,14 @@ function renderView(code) {
       const p = PRODUCTS[i.p], st = { ...p.init(i.s.name || ''), ...i.s, photos: [] };
       return `<section class="stack" style="gap:8px;margin-top:18px">
         ${PHOTO_PIDS.includes(i.p) && i.s.photoIds?.length ? `<p class="small muted" style="margin:0 4px">${n + 1} · ${esc(p.title)}</p>` : `<div class="stage ${p.stageClass || ''}" inert><span class="chip live">${n + 1} · ${esc(p.title)}</span>${p.preview(st)}</div>`}
-        <div class="card tight" style="margin-top:0"><p style="margin:0;font-weight:600">${esc(p.label(st))} × ${i.q || 1}</p><p class="small muted" style="margin:0">${esc(p.spec(st))}</p></div>
+        <div class="card tight" style="margin-top:0">${st.nfc ? NFC_BADGE : ''}<p style="margin:0;font-weight:600">${esc(p.label(st))} × ${i.q || 1}</p><p class="small muted" style="margin:0">${esc(p.spec(st))}</p></div>
         ${PHOTO_PIDS.includes(i.p) && Array.isArray(i.s.photoIds) && i.s.photoIds.some((x) => DRIVE_ID.test(x)) ? `<div class="card tight" style="margin-top:0"><p style="margin:0 0 8px;font-weight:600">${i.p === 'custom' ? `Customer picture${i.s.photoIds.length > 1 ? 's' : ''} for the design` : `Customer photo${i.s.photoIds.length > 1 ? 's' : ''} to draw from`}</p>
           <div class="grid2">${i.s.photoIds.filter((x) => DRIVE_ID.test(x)).map((x, k) => `<a href="https://drive.google.com/file/d/${encodeURIComponent(x)}/view" target="_blank" rel="noopener" style="display:block;border-radius:12px;overflow:hidden;background:#E4E2DB"><img src="${drivePic(x)}" data-drive alt="Customer photo ${k + 1}" loading="lazy" referrerpolicy="no-referrer" style="display:block;width:100%;height:auto"></a>`).join('')}</div>
           <p class="small muted" style="margin:8px 0 0">Tap a photo to open the full size in Google Drive.</p></div>` : ''}
         ${JPG_ITEMS.includes(i.p) ? jpgCard(n, st, i.p) : ''}
       </section>`;
     }).join('')}
+    ${data.c ? `<section class="pad" style="margin-top:22px"><a class="cta wide" href="#/m/${code}" style="background:#121212;color:#fff;border-color:#121212">🧾 Open memo (invoice) · shop only</a></section>` : ''}
     <div style="height:24px"></div>`;
   $app.querySelectorAll('[data-jpg]').forEach((b) => b.addEventListener('click', () => saveJPG(b, items[+b.dataset.n], data.id)));
   // Drive needs a moment to make the preview of a just-uploaded photo, so a failed one is tried again.
@@ -639,7 +648,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-26');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-27');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -692,7 +701,7 @@ function render() {
   else if (route.name === 'product') renderProduct(route.pid);
   else if (route.name === 'bag') renderBag();
   else if (route.name === 'view') renderView(route.code);
-  else if (route.name === 'memo') import('./memo.js?v=20261215-26').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-27').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);
