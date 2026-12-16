@@ -569,3 +569,18 @@ button, a, input, textarea, label { touch-action: manipulation; }
 @keyframes nfcStamp { 0%, 100% { transform: rotate(-12deg) scale(1); } 50% { transform: rotate(-6deg) scale(1.1); } }
 @keyframes nfcShine { 0%, 40% { left: -60%; } 80%, 100% { left: 130%; } }
 @media (prefers-reduced-motion: reduce) { .nfc-stamp, .nfc-stamp::after { animation: none; } }
+
+/* Photo upload screen before WhatsApp (see sendingOverlay in app.js). */
+.sending { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: #121212; color: #fff; text-align: center; }
+.sending .w { padding: 32px 24px; max-width: 360px; width: 100%; }
+.sending .logo { width: 120px; margin: 0 auto 32px; display: block; }
+.sending .ring { width: 74px; height: 74px; margin: 0 auto 26px; border-radius: 50%; border: 6px solid #2A2A2A; border-top-color: #DDF2A6; animation: sendSpin .9s linear infinite; }
+.sending .tick { width: 74px; height: 74px; margin: 0 auto 26px; border-radius: 50%; background: #25D366; color: #fff; font-size: 40px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+.sending h1 { font-size: 23px; margin: 0 0 10px; }
+.sending p { margin: 0; color: #B9B9B4; font-size: 15px; line-height: 1.5; }
+.sending .sbar { height: 6px; border-radius: 6px; background: #2A2A2A; overflow: hidden; margin: 26px 0 12px; }
+.sending .sbar i { display: block; height: 100%; width: 40%; background: #25D366; border-radius: 6px; animation: sendBar 1.4s ease-in-out infinite; }
+.sending small { color: #7d7d78; font-size: 12px; }
+.sending .wa-go { margin-top: 26px; background: #25D366; border-color: #25D366; color: #fff; font-size: 17px; }
+@keyframes sendSpin { to { transform: rotate(360deg); } }
+@keyframes sendBar { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
