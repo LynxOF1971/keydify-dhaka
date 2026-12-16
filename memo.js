@@ -1,9 +1,8 @@
 // ── MEMO (invoice) page, opened from the "Memo" link in a WhatsApp order ──
-// Only the shop can open it: username + password, then a 6-digit code emailed to the shop (see _worker.js).
-// The first visit sets the username and password, after an emailed code.
+// Only the shop can open it: username + password (see _worker.js).
 // Every price is worked out again here from the items, so an edited link can't change what is charged.
-import { SHOP, ADVANCE } from './config.js?v=20261215-22';
-import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-22';
+import { SHOP, ADVANCE } from './config.js?v=20261215-25';
+import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-25';
 
 const API = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
 const SESSION = 'kd-memo-session';
@@ -58,7 +57,7 @@ export async function renderMemo($app, code, d) {
 
   // Pictures: the customer's own photo when there is one, the flat print design for name / NFC / plate /
   // backpack keychains, and the product photo for the rest.
-  const flat = await import('./flat-design.js?v=20261215-22').catch(() => null);
+  const flat = await import('./flat-design.js?v=20261215-25').catch(() => null);
   await Promise.all(rows.map(async (r) => {
     const drive = d.PHOTO_PIDS.includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
     if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; return; }
@@ -96,64 +95,24 @@ export async function renderMemo($app, code, d) {
   };
 }
 
-// Log in: username + password, then the code emailed to the shop. The very first time (no password yet)
-// and after "Forgot password", the emailed code comes first and then the shop picks a username and password.
-async function login($app, done) {
-  $app.innerHTML = `${CSS}<section class="memo-wrap"><div class="memo-login"><p class="lede">Loading…</p></div></section>`;
-  let setup = true;
-  try { setup = (await post('/api/memo/status', {})).setup; } catch (e) { $app.querySelector('.memo-login').innerHTML = `<h1>Keydify memo</h1><p class="error">${esc(e.message)}</p>`; return; }
-  return setup ? passwordStep($app, done) : setStep($app, done, false);
-}
-const box = ($app, html) => { $app.innerHTML = `${CSS}<section class="memo-wrap"><form class="memo-login" autocomplete="on">${html}<p class="error" data-err style="margin:0"></p></form></section>`; return $app.querySelector('form'); };
-const busy = (btn, text) => { const old = btn.textContent; btn.disabled = true; btn.textContent = text; return () => { btn.disabled = false; btn.textContent = old; }; };
-function passwordStep($app, done) {
+// Log in with the shop's username and password.
+function login($app, done) {
   const f = box($app, `<h1>Keydify memo</h1><p class="small muted" style="margin:0">Shop only. Log in to see and save this invoice.</p>
     <label class="stack" style="gap:4px"><span class="label">Username</span><input class="input" name="username" autocomplete="username" autocapitalize="none" required></label>
     <label class="stack" style="gap:4px"><span class="label">Password</span><input class="input" name="password" type="password" autocomplete="current-password" required></label>
-    <button class="cta" type="submit">Send code to email</button>
-    <button class="opt" type="button" data-forgot>Forgot password?</button>`);
+    <button class="cta" type="submit">Log in</button>`);
   const err = f.querySelector('[data-err]');
-  f.querySelector('[data-forgot]').onclick = () => setStep($app, done, true);
   f.onsubmit = async (ev) => {
     ev.preventDefault(); err.textContent = '';
-    const undo = busy(f.querySelector('[type=submit]'), 'Sending code…');
-    try { const { challenge } = await post('/api/memo/login', { user: f.username.value, pass: f.password.value }); codeStep($app, done, challenge, false); }
-    catch (e) { err.textContent = e.message; undo(); }
-  };
-}
-// First-time setup or a password reset: the emailed code proves it's the shop.
-function setStep($app, done, reset) {
-  const f = box($app, `<h1>${reset ? 'Reset password' : 'Set up the memo'}</h1>
-    <p class="small muted" style="margin:0">${reset ? 'We email a code to the shop. With it you can pick a new username and password.' : 'No password yet. We email a code to the shop, then you pick the username and password for memo links.'}</p>
-    <button class="cta" type="submit">Send code to email</button>${reset ? '<button class="opt" type="button" data-back>Back to log in</button>' : ''}`);
-  const err = f.querySelector('[data-err]');
-  f.querySelector('[data-back]')?.addEventListener('click', () => passwordStep($app, done));
-  f.onsubmit = async (ev) => {
-    ev.preventDefault(); err.textContent = '';
-    const undo = busy(f.querySelector('[type=submit]'), 'Sending code…');
-    try { const { challenge } = await post('/api/memo/login', { reset: true }); codeStep($app, done, challenge, true); }
-    catch (e) { err.textContent = e.message; undo(); }
-  };
-}
-function codeStep($app, done, challenge, setting) {
-  const f = box($app, `<h1>Check your email</h1><p class="small muted" style="margin:0">We sent a 6-digit code to the shop's Gmail. It works for 5 minutes.</p>
-    <label class="stack" style="gap:4px"><span class="label">Code</span><input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
-    ${setting ? `<label class="stack" style="gap:4px"><span class="label">New username</span><input class="input" name="username" autocomplete="username" autocapitalize="none" minlength="3" maxlength="30" required></label>
-    <label class="stack" style="gap:4px"><span class="label">New password <span class="muted" style="font-weight:400">(8 or more characters)</span></span><input class="input" name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-    <label class="stack" style="gap:4px"><span class="label">Type the password again</span><input class="input" name="password2" type="password" autocomplete="new-password" minlength="8" required></label>` : ''}
-    <button class="cta" type="submit">${setting ? 'Save and open memo' : 'Open memo'}</button>`);
-  const err = f.querySelector('[data-err]');
-  f.code.focus();
-  f.onsubmit = async (ev) => {
-    ev.preventDefault(); err.textContent = '';
-    if (setting && f.password.value !== f.password2.value) { err.textContent = "The two passwords don't match."; return; }
-    const undo = busy(f.querySelector('[type=submit]'), 'Checking…');
+    const undo = busy(f.querySelector('[type=submit]'), 'Logging in…');
     try {
-      const s = await post('/api/memo/verify', { challenge, code: f.code.value, ...(setting ? { user: f.username.value, pass: f.password.value } : {}) });
+      const s = await post('/api/memo/login', { user: f.username.value, pass: f.password.value });
       sessionStorage.setItem(SESSION, JSON.stringify(s)); done();
-    } catch (e) { err.textContent = e.message; undo(); if (/expired/i.test(e.message)) setTimeout(() => login($app, done), 1500); }
+    } catch (e) { err.textContent = e.message; undo(); }
   };
 }
+const box = ($app, html) => { $app.innerHTML = `${CSS}<section class="memo-wrap"><form class="memo-login" autocomplete="on">${html}<p class="error" data-err style="margin:0"></p></form></section>`; return $app.querySelector('form'); };
+const busy = (btn, text) => { const old = btn.textContent; btn.disabled = true; btn.textContent = text; return () => { btn.disabled = false; btn.textContent = old; }; };
 
 const dataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
 

@@ -156,7 +156,8 @@ function authorizeDrive() {
 // the first key this script receives is kept as the MEMO_KEY script property, and after that only that key
 // works. (To start over, delete MEMO_KEY in Project Settings → Script properties.) The worker checks the shop's
 // username and password; this script emails the 6-digit login code and saves finished invoices.
-const MEMO_EMAIL = 'keydify@gmail.com';
+// Codes go to the Google account that owns this script (the shop's Gmail), whose Drive also holds the invoices.
+const memoEmail_ = () => Session.getEffectiveUser().getEmail();
 const INVOICE_FOLDER = 'Invoice';
 function memo_(p) {
   const props = PropertiesService.getScriptProperties(), sent = String(p.key || '');
@@ -167,7 +168,7 @@ function memo_(p) {
     const code = String(p.code || '');
     if (!/^\d{6}$/.test(code)) return json_({ ok: false });
     const setting = p.reason === 'set';
-    MailApp.sendEmail(MEMO_EMAIL, (setting ? 'Keydify memo: set your password, code ' : 'Keydify memo login code: ') + code,
+    MailApp.sendEmail(memoEmail_(), (setting ? 'Keydify memo: set your password, code ' : 'Keydify memo login code: ') + code,
       (setting ? 'Someone asked to set the Keydify memo username and password. Your code is ' : 'Your Keydify memo login code is ') + code + '.\nIt works for 5 minutes.\n\n'
       + (setting ? 'If this was not you, ignore this email: nothing changes without this code.' : 'If you did not try to log in, someone knows the memo password: open a memo link and choose "Forgot password" to set a new one.'));
     return json_({ ok: true });

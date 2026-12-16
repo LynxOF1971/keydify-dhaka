@@ -15,12 +15,11 @@ async function member(request, env, json) {
     return json({ member: j.member });
   } catch { return json({ error: 'Membership check unavailable' }, 502); }
 }
-// ── Memo (invoice) login ──
-// Every login needs a 6-digit code emailed to the shop (keydify@gmail.com, sent by the Apps Script).
-// The first time, nobody has a password yet: after the email code, the shop picks a username and password.
-// "Forgot password" works the same way. The password is stored as a salted PBKDF2 hash in the D1 database
-// (KEYDIFY_STATS), along with the session-signing secret and the key the Apps Script expects, which the
-// worker makes itself the first time. Tries are counted there too.
+// ── Memo (invoice) login: username + password ──
+// The password is kept only as a salted PBKDF2 hash. To change it, make a new salt + hash (PBKDF2-SHA256,
+// 100000 rounds) and publish. Wrong tries are counted in the D1 database (KEYDIFY_STATS): 5 per 15 minutes.
+// The session-signing secret and the key the Apps Script expects live in D1 too; the worker makes them itself.
+const MEMO_LOGIN = { user: 'lynx', salt: '08mkuvKJBit6VoBEMTBA5Q', hash: 'HqtZcqJpQoQBpNLdu8vKw3qIDWBNJ9UQydWoPoH2K_w' };
 const enc = new TextEncoder();
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const rand = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
@@ -41,7 +40,6 @@ async function passHash(pass, salt) {
 async function memoConf(db) {
   await db.batch([
     db.prepare('CREATE TABLE IF NOT EXISTS memo_conf (k TEXT PRIMARY KEY, v TEXT)'),
-    db.prepare('CREATE TABLE IF NOT EXISTS memo_codes (id TEXT PRIMARY KEY, hash TEXT, exp INTEGER, tries INTEGER)'),
     db.prepare('CREATE TABLE IF NOT EXISTS memo_fails (ip TEXT, ts INTEGER)'),
     db.prepare('INSERT OR IGNORE INTO memo_conf (k, v) VALUES (?, ?)').bind('secret', rand(32)),
     db.prepare('INSERT OR IGNORE INTO memo_conf (k, v) VALUES (?, ?)').bind('scriptKey', rand(32)),
@@ -56,8 +54,14 @@ async function memoSession(secret, token) {
 }
 async function callScript(env, key, payload) {
   const r = await fetch(env.MEMO_SCRIPT_URL || env.MEMBER_CHECK_URL || MEMBER_CHECK, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...payload, key }) });
-  return r.json();
+  const t = await r.text();
+  try { return JSON.parse(t); } catch { return { ok: false, notJson: true }; }
 }
+// Plain words for what went wrong on the Google side. (Not 502: Cloudflare replaces those replies with its own page.)
+const scriptError = (r) => (r?.notJson
+  ? "The Google script isn't updated yet: paste the new Code.gs, run authorizeMemo, then Deploy → Manage deployments → New version."
+  : r?.ok === false ? 'The Google script refused this website. In Apps Script → Project Settings → Script properties, delete MEMO_KEY, then try again.'
+  : 'Could not reach the Google script. Try again.');
 async function memo(request, env, json, path) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   if (!env.KEYDIFY_STATS) return json({ error: 'Memo login is not set up yet' }, 503);
@@ -68,56 +72,21 @@ async function memo(request, env, json, path) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const locked = async () => ((await db.prepare('SELECT COUNT(*) AS n FROM memo_fails WHERE ip = ? AND ts > ?').bind(ip, now - 15 * 60000).first())?.n || 0) >= 5;
   const fail = () => db.prepare('INSERT INTO memo_fails (ip, ts) VALUES (?, ?)').bind(ip, now).run();
-  const hasUser = !!(conf.user && conf.pass);
-  const sendCode = async (kind) => {
-    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0'), id = kind + ':' + crypto.randomUUID();
-    await db.batch([
-      db.prepare('DELETE FROM memo_codes WHERE exp < ?').bind(now),
-      db.prepare('INSERT INTO memo_codes (id, hash, exp, tries) VALUES (?, ?, ?, 0)').bind(id, await hmac(secret, id + ':' + code), now + 5 * 60000),
-    ]);
-    try { const r = await callScript(env, conf.scriptKey, { kind: 'memo-code', code, reason: kind }); if (!r?.ok) throw new Error(); }
-    catch { return json({ error: 'Could not send the email code. Check the Apps Script setup and try again.' }, 502); }
-    return json({ challenge: id });
-  };
   const session = async () => { const exp = now + 12 * 3600000, body = b64url(enc.encode(JSON.stringify({ exp }))); return json({ token: body + '.' + (await hmac(secret, 'session:' + body)), exp }); };
 
-  if (path === '/api/memo/status') return json({ setup: hasUser });
   if (path === '/api/memo/login') {
     if (await locked()) return json({ error: 'Too many tries. Wait 15 minutes.' }, 429);
-    // First time, or "forgot password": no password check, the email code is the proof.
-    if (b.reset || !hasUser) return sendCode('set');
-    const ok = (await same(secret, String(b.user || '').trim().toLowerCase(), conf.user)) & (await same(secret, await passHash(String(b.pass || ''), conf.salt), conf.pass));
+    const user = String(b.user || '').trim().toLowerCase(), pass = String(b.pass || '');
+    const ok = (await same(secret, user, MEMO_LOGIN.user)) & (await same(secret, await passHash(pass, MEMO_LOGIN.salt), MEMO_LOGIN.hash));
     if (!ok) { await fail(); return json({ error: 'Wrong username or password' }, 401); }
-    return sendCode('login');
-  }
-  if (path === '/api/memo/verify') {
-    if (await locked()) return json({ error: 'Too many tries. Wait 15 minutes.' }, 429);
-    const id = String(b.challenge || ''), row = await db.prepare('SELECT hash, exp, tries FROM memo_codes WHERE id = ?').bind(id).first();
-    if (!row || row.exp < now || row.tries >= 5) return json({ error: 'This code expired. Start again.' }, 401);
-    if (!(await same(secret, row.hash, await hmac(secret, id + ':' + String(b.code || '').trim())))) {
-      await db.prepare('UPDATE memo_codes SET tries = tries + 1 WHERE id = ?').bind(id).run(); await fail();
-      return json({ error: 'Wrong code' }, 401);
-    }
-    if (id.startsWith('set:')) {
-      const user = String(b.user || '').trim().toLowerCase(), pass = String(b.pass || '');
-      if (!/^[a-z0-9._-]{3,30}$/.test(user)) return json({ error: 'Username: 3 to 30 letters or numbers' }, 400);
-      if (pass.length < 8 || pass.length > 100) return json({ error: 'Password: at least 8 characters' }, 400);
-      const salt = rand(16);
-      await db.batch([
-        db.prepare('INSERT OR REPLACE INTO memo_conf (k, v) VALUES (?, ?)').bind('user', user),
-        db.prepare('INSERT OR REPLACE INTO memo_conf (k, v) VALUES (?, ?)').bind('salt', salt),
-        db.prepare('INSERT OR REPLACE INTO memo_conf (k, v) VALUES (?, ?)').bind('pass', await passHash(pass, salt)),
-      ]);
-    }
-    await db.prepare('DELETE FROM memo_codes WHERE id = ?').bind(id).run();
     return session();
   }
   if (path === '/api/memo/save') {
     if (!(await memoSession(secret, b.token))) return json({ error: 'Logged out. Log in again.' }, 401);
     const phone = String(b.phone || '').replace(/\D/g, '').slice(-11), id = String(b.id || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 30);
     if (!/^01\d{9}$/.test(phone) || typeof b.html !== 'string' || !b.html) return json({ error: 'Invalid memo' }, 400);
-    try { const r = await callScript(env, conf.scriptKey, { kind: 'invoice', phone, id, html: b.html }); if (!r?.ok) throw new Error(); return json({ url: r.url, name: r.name, folder: r.folder }); }
-    catch { return json({ error: 'Could not save to Google Drive. Try again.' }, 502); }
+    let r; try { r = await callScript(env, conf.scriptKey, { kind: 'invoice', phone, id, html: b.html }); } catch { r = null; }
+    return r?.ok ? json({ url: r.url, name: r.name, folder: r.folder }) : json({ error: scriptError(r) }, 424);
   }
   return json({ error: 'Not found' }, 404);
 }
