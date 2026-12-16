@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-12';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-13';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -789,7 +789,7 @@ export const KIT = { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, 
 // Example pictures: [photo, finished keychain] for one person and for a group.
 const PORTRAIT_EX = { 1: ['photos/portrait-before.jpg', 'photos/portrait-art.png', 96, 116], 2: ['photos/portrait-before-group.jpg', 'photos/portrait-art-group.png', 112, 103] };
 const PORTRAIT_ART = PORTRAIT_EX[1][1];
-const portraitMax = (st) => (st.people === 2 ? 4 : 6); // photos a customer can add
+const portraitMax = (st) => (st.people === 2 ? 4 : 1); // 1 person: one photo per keychain (add each to the bag on its own)
 // 1 person: every photo is its own portrait keychain, so each photo costs the 1-person price.
 // Multiple people: one group keychain drawn from up to 4 photos, one price.
 const portraitN = (st) => (st.people === 2 ? 1 : Math.max(1, st.photos?.length || st.photoCount || 0));
@@ -815,23 +815,23 @@ const portrait = {
     ? `<img src="${art}" alt="Example portrait keychain" width="150" height="187" style="display:block" draggable="false">`
     : `<img src="${art}" alt="Example portrait keychain, drawn from the photo" width="176" height="220" style="display:block;margin-top:8px" draggable="false">`; },
   pvStyle: 'padding-left:118px',
-  stageExtra: (st) => { const [photo, , w, h] = PORTRAIT_EX[st.people] || PORTRAIT_EX[1]; return `<div class="pt-ex" aria-hidden="true" style="position:absolute;left:10px;top:50%;transform:translateY(-46%);z-index:2;display:flex;align-items:center;pointer-events:none">
+  stageExtra: (st) => { const [ex, , w0, h] = PORTRAIT_EX[st.people] || PORTRAIT_EX[1], photo = st.photos?.[0] || ex, w = st.photos?.[0] ? 96 : w0; return `<div class="pt-ex" aria-hidden="true" style="position:absolute;left:10px;top:50%;transform:translateY(-46%);z-index:2;display:flex;align-items:center;pointer-events:none">
       <img src="${photo}" alt="" width="${w}" height="${h}" style="display:block;object-fit:cover;border-radius:6px;box-shadow:0 6px 14px rgba(20,20,20,.18)">
       ${PORTRAIT_ARROW}
     </div>${st.nfc ? nfcPhone(st, 'portrait', 'nfc-phone side', 'right:14px;top:50%;margin-top:-60px') : ''}`; },
   chips: (st) => ({ br: st.photos.length ? `${st.photos.length} photo${st.photos.length === 1 ? '' : 's'} added` : 'Example' }),
   options: (st) => `
-    ${choice('people', st.people, [{ v: 1, label: '1 person', sub: `${tk(PRICES.portrait)} per photo` }, { v: 2, label: 'Multiple people', sub: tk(PRICES.portraitTwo) }], 'grid2', 'How many people')}
+    ${choice('people', st.people, [{ v: 1, label: '1 person', sub: tk(PRICES.portrait) }, { v: 2, label: 'Multiple people', sub: tk(PRICES.portraitTwo) }], 'grid2', 'How many people')}
     <div>
-      <div class="field-head" style="margin-bottom:8px"><span class="label">Your photo${st.people === 2 ? 's' : ''}</span><span class="small muted">${st.photos.length}/${portraitMax(st)}</span></div>
+      <div class="field-head" style="margin-bottom:8px"><span class="label">Your photo${st.people === 2 ? 's' : ''}</span>${st.people === 2 ? `<span class="small muted">${st.photos.length}/${portraitMax(st)}</span>` : ''}</div>
       <div class="grid4">
         ${st.photos.map((u, i) => `<span class="upthumb"><img src="${u}" alt="Photo ${i + 1}"><button type="button" class="upx" data-act="rmphoto" data-val="${i}" aria-label="Remove photo ${i + 1}">✕</button></span>`).join('')}
         ${st.photos.length < portraitMax(st) ? `<label style="position:relative;aspect-ratio:3/4;border-radius:10px;border:2px dashed #CFCEC7;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:12px;font-weight:600">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add
-          <input type="file" accept="image/*" multiple data-photos style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}
-        ${st.photos.length ? `<button type="button" class="opt" data-act="clearphotos" style="aspect-ratio:3/4;font-size:12px">Remove all</button>` : ''}
+          <input type="file" accept="image/*"${st.people === 2 ? ' multiple' : ''} data-photos style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}
+        ${st.photos.length > 1 ? `<button type="button" class="opt" data-act="clearphotos" style="aspect-ratio:3/4;font-size:12px">Remove all</button>` : ''}
       </div>
-      <p class="small muted" style="margin:8px 0 0">A clear, front-facing photo works best${st.people === 2 ? '. Everyone can be in one photo, or add a photo for each person' : ''}. ${st.people === 2 ? 'Your photos are sent to us with your order, and we draw you all together on one keychain.' : `Each photo becomes its own keychain, ${tk(PRICES.portrait)} each. Want everyone on one keychain? Choose Multiple people.`}</p>
+      <p class="small muted" style="margin:8px 0 0">A clear, front-facing photo works best${st.people === 2 ? '. Everyone can be in one photo, or add a photo for each person' : ''}. ${st.people === 2 ? 'Your photos are sent to us with your order, and we draw you all together on one keychain.' : `One photo per keychain. Want more? Add this one to the bag, then upload the next photo. Want everyone on one keychain? Choose Multiple people.`}</p>
     </div>
     <label class="stack" style="gap:4px"><span class="label">Anything we should add? <span class="muted" style="font-weight:400">(optional)</span></span>
       <input class="input" data-bind="details" maxlength="60" value="${esc(st.details || '')}" placeholder="e.g. Argentina jersey, glasses, pink flowers on the dress" autocomplete="off"></label>
@@ -839,7 +839,7 @@ const portrait = {
     ${backOpt(st)}`,
   lines: (st) => [[st.people === 2 ? 'Portrait keychain · multiple people' : `Portrait keychain · ${portraitN(st)} photo${portraitN(st) === 1 ? '' : 's'} × ${tk(PRICES.portrait)}`, portraitBase(st)], ...nfcLine(st), ...backLine(st)],
   price: (st) => portraitBase(st) + nfcPrice(st) + backPrice(st),
-  label: (st) => (st.people === 2 ? 'Portrait keychain · multiple people' : `Portrait keychain${portraitN(st) > 1 ? ` × ${portraitN(st)}` : ''} · 1 person each`),
+  label: (st) => (st.people === 2 ? 'Portrait keychain · multiple people' : `Portrait keychain${portraitN(st) > 1 ? ` × ${portraitN(st)}` : ''} · 1 person`),
   spec: (st) => { const n = st.photos?.length || st.photoCount || 0; return `${n ? `${n} photo${n === 1 ? '' : 's'} chosen` : 'photo to send on WhatsApp'}${(st.details || '').trim() ? ` · "${st.details.trim()}"` : ''}${st.nfc ? ' · ' + nfcSpec(st) : ''}${backSpec(st)}`; },
   check: (st) => nfcCheck(st) || backCheck(st),
   facts: [['Full colour', 'drawn from your photo'], ['1 or more', 'people'], ['COD', 'bKash · Nagad']],

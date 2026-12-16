@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-12';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-12';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-13';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-13';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -274,6 +274,8 @@ function addToBag() {
   saveCart();
   st._tried = false;
   toast(cutNote(pid, st) ? `Added with ${p.label(st).split(' · ').pop()} only` : 'Added to bag');
+  // A photo item starts fresh after it goes in the bag, so the next photo gets its own options.
+  if (PHOTO_PIDS.includes(pid)) { const keep = pid === 'portrait' ? { people: st.people } : {}; Object.assign(st, p.init(st.name || ''), keep); }
   location.hash = '#/bag';
 }
 
@@ -371,7 +373,7 @@ function renderBag() {
     <section class="pad stack" style="padding-top:4px">
       <h1 class="h1" style="font-size:28px">Your bag</h1>
       ${cart.map((i) => `<article class="item">
-        <div class="thumb" inert><div class="mini" style="transform:scale(${PRODUCTS[i.pid].thumbScale || .42})">${PRODUCTS[i.pid].preview(i.st, true)}</div></div>
+        <div class="thumb" inert>${i.pics?.[0] ? `<img src="${i.pics[0]}" alt="" style="width:100%;height:100%;object-fit:cover">` : `<div class="mini" style="transform:scale(${PRODUCTS[i.pid].thumbScale || .42})">${PRODUCTS[i.pid].preview(i.st, true)}</div>`}</div>
         <div class="meta"><p style="font-weight:600">${esc(i.label)}</p><p class="spec">${esc(i.spec)}</p>
           <div class="row" style="align-items:center;margin-top:6px">
             <div class="qty" role="group" aria-label="Quantity"><button type="button" data-act="dec" data-val="${i.uid}" aria-label="Fewer">−</button><span>${i.qty}</span><button type="button" data-act="inc" data-val="${i.uid}" aria-label="More">+</button></div>
@@ -591,7 +593,7 @@ function renderView(code) {
     ${items.map((i, n) => {
       const p = PRODUCTS[i.p], st = { ...p.init(i.s.name || ''), ...i.s, photos: [] };
       return `<section class="stack" style="gap:8px;margin-top:18px">
-        ${i.p === 'custom' && i.s.photoIds?.length ? `<p class="small muted" style="margin:0 4px">${n + 1} · ${esc(p.title)}</p>` : `<div class="stage ${p.stageClass || ''}" inert><span class="chip live">${n + 1} · ${esc(p.title)}</span>${p.preview(st)}</div>`}
+        ${PHOTO_PIDS.includes(i.p) && i.s.photoIds?.length ? `<p class="small muted" style="margin:0 4px">${n + 1} · ${esc(p.title)}</p>` : `<div class="stage ${p.stageClass || ''}" inert><span class="chip live">${n + 1} · ${esc(p.title)}</span>${p.preview(st)}</div>`}
         <div class="card tight" style="margin-top:0"><p style="margin:0;font-weight:600">${esc(p.label(st))} × ${i.q || 1}</p><p class="small muted" style="margin:0">${esc(p.spec(st))}</p></div>
         ${PHOTO_PIDS.includes(i.p) && Array.isArray(i.s.photoIds) && i.s.photoIds.some((x) => DRIVE_ID.test(x)) ? `<div class="card tight" style="margin-top:0"><p style="margin:0 0 8px;font-weight:600">${i.p === 'custom' ? `Customer picture${i.s.photoIds.length > 1 ? 's' : ''} for the design` : `Customer photo${i.s.photoIds.length > 1 ? 's' : ''} to draw from`}</p>
           <div class="grid2">${i.s.photoIds.filter((x) => DRIVE_ID.test(x)).map((x, k) => `<a href="https://drive.google.com/file/d/${encodeURIComponent(x)}/view" target="_blank" rel="noopener" style="display:block;border-radius:12px;overflow:hidden;background:#E4E2DB"><img src="${drivePic(x)}" data-drive alt="Customer photo ${k + 1}" loading="lazy" referrerpolicy="no-referrer" style="display:block;width:100%;height:auto"></a>`).join('')}</div>
@@ -616,7 +618,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-12');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-13');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
