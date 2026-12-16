@@ -46,6 +46,14 @@ export const MEMBERSHIP = {
 };
 
 // Prices in taka.
+// Money off bigger orders, by the items' total (everyone, members too): from this much → this much off.
+export const BIG_ORDER = [
+  { from: 1550, off: 50 },
+  { from: 2550, off: 100 },
+  { from: 3550, off: 150 },
+  { from: 4500, off: 200 },
+];
+
 export const PRICES = {
   clickerFirstKey: 150, // English letters
   clickerFirstKeyBn: 200, // Bangla letters

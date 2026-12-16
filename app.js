@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES } from './config.js?v=20261215-14';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-14';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER } from './config.js?v=20261215-16';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-16';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -310,8 +310,10 @@ const totals = () => {
   const cardFrom = isMember ? 0 : MEMBERSHIP?.cardFrom || 0;
   const card = cardFrom > 0 && sub >= cardFrom;
   // The final total drops its last digit to 0 (1206 → 1200).
-  const raw = sub - off + fee, round = raw % 10;
-  return { count, sub, free, charge, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: raw - round, round, saved: (free ? charge : 0) + off + round,
+  const big = [...(BIG_ORDER || [])].sort((x, y) => y.from - x.from), bigTier = big.find((b) => sub >= b.from), bigOff = bigTier ? bigTier.off : 0;
+  const bigNext = big.filter((b) => sub < b.from).pop() || null;
+  const raw = sub - off - bigOff + fee, round = raw % 10;
+  return { count, sub, free, charge, fee, need, short: need > 0 ? Math.max(0, need - sub) : 0, total: raw - round, round, bigOff, bigNext, bigShort: bigNext ? bigNext.from - sub : 0, saved: (free ? charge : 0) + off + bigOff + round,
     card, cardFrom, cardShort: cardFrom > 0 ? Math.max(0, cardFrom - sub) : 0,
     isMember, pct, off, capped, offLabel: capped ? `${pct}%, max ${tk(max)}` : `${pct}%`, next, nextShort: next ? next.from - sub : 0 };
 };
@@ -423,12 +425,16 @@ function refreshTotals() {
   if (!t.card && t.cardShort > 0 && !both) {
     document.getElementById('freenote').insertAdjacentHTML('beforeend', `<a class="note" href="#/" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px;margin-top:8px"><span>Add <b>${tk(t.cardShort)}</b> more to get a free membership invitation card 🎁</span><b style="white-space:nowrap">+ Add</b></a>`);
   }
+  if (t.bigNext && !t.short) {
+    document.getElementById('freenote').insertAdjacentHTML('beforeend', `<a class="note" href="#/" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px;margin-top:8px"><span>Add <b>${tk(t.bigShort)}</b> more and get <b>${tk(t.bigNext.off)} off</b> your order</span><b style="white-space:nowrap">+ Add</b></a>`);
+  }
   document.getElementById('totals').innerHTML = `
     <div class="row"><span class="muted">Items (${t.count})</span><span>${tk(t.sub)}</span></div>
     ${t.card ? `<div class="row"><span class="muted">🎁 ${MEMBER_CARD}</span><span>Free</span></div>` : ''}
     <div class="row"><span class="muted">Delivery · ${form.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'}</span><span>${tk(t.charge)}</span></div>
     ${t.free && t.charge ? `<div class="row saving"><span>Free delivery${t.isMember && MEMBERSHIP?.freeDeliveryFrom ? ' (member)' : ''}</span><span>−${tk(t.charge)}</span></div>` : ''}
     ${t.off ? `<div class="row saving"><span>★ Member discount (${t.offLabel})</span><span>−${tk(t.off)}</span></div>` : ''}
+    ${t.bigOff ? `<div class="row saving"><span>Loyal membership discount</span><span>−${tk(t.bigOff)}</span></div>` : ''}
     ${t.round ? `<div class="row saving"><span>Rounded off</span><span>−${tk(t.round)}</span></div>` : ''}
     <div class="row total"><span>Total</span><span>${tk(t.total)}</span></div>
     ${t.saved ? `<p class="saved-note">🎉 You saved <b>${tk(t.saved)}</b> on this order</p>` : ''}`;
@@ -506,6 +512,7 @@ async function placeOrder() {
     ...(t.isMember ? ['', `★ MEMBER: This phone number is in the membership list. No new membership card needed.`] : []),
     '', `Items: ${tk(t.sub)}`, `Delivery (${form.area === 'dhaka' ? 'inside Dhaka' : 'outside Dhaka'}): ${tk(t.charge)}`,
     ...(t.free && t.charge ? [`Free delivery: −${tk(t.charge)}`] : []), ...(t.off ? [`Member discount (${t.offLabel}): −${tk(t.off)}`] : []),
+    ...(t.bigOff ? [`Loyal membership discount: −${tk(t.bigOff)}`] : []), ...(t.round ? [`Rounded off: −${tk(t.round)}`] : []),
     `Total: ${tk(t.total)}`, ...(t.saved ? [`Customer saved: ${tk(t.saved)}`] : []), '',
     `Name: ${form.name.trim()}`, `Phone: ${form.phone.trim()}`, `Address: ${form.address.trim()}`,
     ...(form.note.trim() ? [`Note: ${form.note.trim()}`] : []),
@@ -621,7 +628,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-14');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-16');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
