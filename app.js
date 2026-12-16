@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-29';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-29';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-30';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-30';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -12,7 +12,7 @@ const store = {
 };
 
 // Customer photos saved in the shop's Google Drive (portrait and custom design keychains).
-const PHOTO_PIDS = ['portrait', 'custom'];
+const PHOTO_PIDS = ['portrait', 'custom', 'book'];
 const DRIVE_ID = /^[\w-]{20,80}$/;
 const drivePic = (id, w = 1200) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
 
@@ -76,7 +76,7 @@ const saveCart = () => {
   renderTopbar();
 };
 // A portrait or custom design whose photos couldn't be kept asks for them in WhatsApp instead.
-cart.forEach((i) => { if (PHOTO_PIDS.includes(i.pid) && !i.pics?.length && i.st?.photoCount) { i.st.photoCount = 0; i.spec = PRODUCTS[i.pid].spec({ ...i.st, photos: [] }); } });
+cart.forEach((i) => { if (PHOTO_PIDS.includes(i.pid) && i.pid !== 'book' && !i.pics?.length && i.st?.photoCount) { i.st.photoCount = 0; i.spec = PRODUCTS[i.pid].spec({ ...i.st, photos: [] }); } });
 const cartCount = () => cart.reduce((a, i) => a + i.qty, 0);
 
 const $app = document.getElementById('app');
@@ -521,8 +521,8 @@ async function placeOrder() {
   trackMeta('Contact', contactEvent);
   if (typeof window.fbq === 'function') window.fbq('trackCustom', 'WhatsAppClick', contactEvent);
   const d = new Date(), id = `KD-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-  const photos = cart.filter((i) => i.pid === 'book').reduce((a, i) => a + i.st.pages * i.qty, 0);
-  // Upload portrait photos before WhatsApp opens, so their links go in the message. A blank tab is
+  const linkOfBook = (i) => { const k = withPics.indexOf(i); return k < 0 ? 0 : picLinks[k].filter(Boolean).length; };
+  // Upload portrait, custom and photobook photos before WhatsApp opens, so their links go in the message. A blank tab is
   // opened first, while we still have the tap, so the browser doesn't block it afterwards.
   const withPics = cart.filter((i) => PHOTO_PIDS.includes(i.pid) && i.pics?.length);
   let tab = null, picLinks = [];
@@ -537,6 +537,8 @@ async function placeOrder() {
     withPics.forEach((i, k) => { const ids = picLinks[k].filter((r) => r?.id).map((r) => r.id); if (ids.length) i.st = { ...i.st, photoIds: ids }; });
     placing = false;
   }
+  // Photobook photos that didn't upload (or never got kept) are asked for in the chat.
+  const photos = cart.filter((i) => i.pid === 'book').reduce((a, i) => a + Math.max(0, (i.st.photoCount || 0) - linkOfBook(i)), 0);
   const linkOf = (i) => { const k = withPics.indexOf(i); return k < 0 ? [] : picLinks[k].filter(Boolean).map((r) => r.url); };
   // Photos still to come in the chat: every portrait without uploaded photos, and custom designs whose pictures didn't upload.
   const portraits = cart.filter((i) => i.pid === 'portrait' && !linkOf(i).length).length;
@@ -603,7 +605,7 @@ function cleanState(pid, s) {
   const want = {};
   for (const [k, v] of Object.entries(src)) {
     const type = k === 'sym' ? 'string' : typeof base[k];
-    if (k === 'photoIds') want.photoIds = (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && DRIVE_ID.test(x)).slice(0, 4);
+    if (k === 'photoIds') want.photoIds = (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && DRIVE_ID.test(x)).slice(0, 8);
     else if (k === 'photoCount') want.photoCount = Math.max(0, Math.min(8, Math.floor(Number(v)) || 0));
     else if (Array.isArray(base[k])) { if (Array.isArray(v)) want[k] = v.filter((x) => typeof x === 'string').slice(0, 12).map((x) => cleanText(x)); }
     else if (type === 'string' && typeof v === 'string') want[k] = cleanText(v, FREE_TEXT.has(k));
@@ -642,9 +644,9 @@ function renderView(code) {
     ${items.map((i, n) => {
       const p = PRODUCTS[i.p], st = { ...p.init(i.s.name || ''), ...i.s, photos: [] };
       return `<section class="stack" style="gap:8px;margin-top:18px">
-        ${PHOTO_PIDS.includes(i.p) && i.s.photoIds?.length ? `<p class="small muted" style="margin:0 4px">${n + 1} · ${esc(p.title)}</p>` : `<div class="stage ${p.stageClass || ''}" inert><span class="chip live">${n + 1} · ${esc(p.title)}</span>${p.preview(st)}</div>`}
+        ${PHOTO_PIDS.includes(i.p) && i.p !== 'book' && i.s.photoIds?.length ? `<p class="small muted" style="margin:0 4px">${n + 1} · ${esc(p.title)}</p>` : `<div class="stage ${p.stageClass || ''}" inert><span class="chip live">${n + 1} · ${esc(p.title)}</span>${p.preview(st)}</div>`}
         <div class="card tight" style="margin-top:0"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><p style="margin:0;font-weight:600">${esc(p.label(st))} × ${i.q || 1}</p>${st.nfc ? NFC_STAMP : ''}</div><p class="small muted" style="margin:0">${esc(p.spec(st))}</p></div>
-        ${PHOTO_PIDS.includes(i.p) && Array.isArray(i.s.photoIds) && i.s.photoIds.some((x) => DRIVE_ID.test(x)) ? `<div class="card tight" style="margin-top:0"><p style="margin:0 0 8px;font-weight:600">${i.p === 'custom' ? `Customer picture${i.s.photoIds.length > 1 ? 's' : ''} for the design` : `Customer photo${i.s.photoIds.length > 1 ? 's' : ''} to draw from`}</p>
+        ${PHOTO_PIDS.includes(i.p) && Array.isArray(i.s.photoIds) && i.s.photoIds.some((x) => DRIVE_ID.test(x)) ? `<div class="card tight" style="margin-top:0"><p style="margin:0 0 8px;font-weight:600">${i.p === 'book' ? 'Customer photos for the photobook pages' : i.p === 'custom' ? `Customer picture${i.s.photoIds.length > 1 ? 's' : ''} for the design` : `Customer photo${i.s.photoIds.length > 1 ? 's' : ''} to draw from`}</p>
           <div class="grid2">${i.s.photoIds.filter((x) => DRIVE_ID.test(x)).map((x, k) => `<a href="https://drive.google.com/file/d/${encodeURIComponent(x)}/view" target="_blank" rel="noopener" style="display:block;border-radius:12px;overflow:hidden;background:#E4E2DB"><img src="${drivePic(x)}" data-drive alt="Customer photo ${k + 1}" loading="lazy" referrerpolicy="no-referrer" style="display:block;width:100%;height:auto"></a>`).join('')}</div>
           <p class="small muted" style="margin:8px 0 0">Tap a photo to open the full size in Google Drive.</p></div>` : ''}
         ${JPG_ITEMS.includes(i.p) ? jpgCard(n, st, i.p) : ''}
@@ -668,7 +670,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-29');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-30');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -721,7 +723,7 @@ function render() {
   else if (route.name === 'product') renderProduct(route.pid);
   else if (route.name === 'bag') renderBag();
   else if (route.name === 'view') renderView(route.code);
-  else if (route.name === 'memo') import('./memo.js?v=20261215-29').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-30').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);
@@ -875,10 +877,12 @@ $app.addEventListener('change', (ev) => {
   }
   if (el.hasAttribute('data-photos')) {
     const st = curState();
-    const add = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).map((f) => URL.createObjectURL(f));
-    st.photos = st.photos.concat(add).slice(0, st.pages);
-    st.view = 'inside'; st.page = Math.max(0, st.photos.length - 1);
-    refresh(true);
+    const files = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).slice(0, Math.max(0, st.pages - st.photos.length));
+    Promise.all(files.map(shrinkPhoto)).then((urls) => {
+      st.photos = st.photos.concat(urls.filter(Boolean)).slice(0, st.pages);
+      st.view = 'inside'; st.page = Math.max(0, st.photos.length - 1);
+      refresh(true);
+    });
   }
 });
 $app.addEventListener('focusout', (ev) => { if (ev.target?.dataset?.bind) undoField = null; });

@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-29';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-30';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -441,7 +441,7 @@ const book = {
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add
           <input type="file" accept="image/*" multiple data-photos style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}
       </div>
-      <p class="small muted" style="margin:8px 0 0">Portrait photos fit best. After ordering, send the photos to us on WhatsApp so we can print them sharp.</p>
+      <p class="small muted" style="margin:8px 0 0">Portrait photos fit best. Your photos are sent to us with your order.</p>
     </div>
     ${swatches('frame', st.frame, 'Page frames')}
     <h2 style="margin-top:6px"><span class="step">2</span> Cover</h2>
@@ -458,7 +458,7 @@ const book = {
   lines: (st) => [[`Photobook · ${st.pages} pages`, PRICES.bookBase + (st.pages - 4) * PRICES.bookExtraPage], ...bookPhotoLine(st), ...(st.addName ? [['Name on cover', PRICES.bookName]] : []), ...backLine(st)],
   price: (st) => bookPrice(st) + backPrice(st),
   label: (st) => `Photobook · ${st.pages} pages`,
-  spec: (st) => `${N(st.cover)} cover · ${N(st.frame)} frames · ${st.icon === 'none' ? 'no icon' : st.icon + ' icon'}${st.addName ? ` · name "${st.name.trim()}"` : ''} · ${st.photos.length} photos chosen${backSpec(st)}`,
+  spec: (st) => `${N(st.cover)} cover · ${N(st.frame)} frames · ${st.icon === 'none' ? 'no icon' : st.icon + ' icon'}${st.addName ? ` · name "${st.name.trim()}"` : ''} · ${bookPhotos(st)} photo${bookPhotos(st) === 1 ? '' : 's'} chosen${backSpec(st)}`,
   check: (st) => st.addName && !st.name.trim() ? 'Type the name for the cover, or untick it.' : backCheck(st),
   facts: [['Opens', 'like a book'], ['3–4 days', 'print + photos'], ['COD', 'bKash · Nagad']],
 };
