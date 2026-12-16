@@ -584,3 +584,4 @@ button, a, input, textarea, label { touch-action: manipulation; }
 .sending .wa-go { margin-top: 26px; background: #25D366; border-color: #25D366; color: #fff; font-size: 17px; }
 @keyframes sendSpin { to { transform: rotate(360deg); } }
 @keyframes sendBar { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+.sending .skip-go { margin-top: 18px; background: transparent; color: #fff; border-color: #555; font-size: 14px; }

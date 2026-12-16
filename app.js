@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-32';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-32';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-33';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-33';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -491,13 +491,23 @@ let placing = false;
 // Photos start uploading as soon as their item goes in the bag, so they're usually done by the time the
 // customer orders. Results are kept on the item (item.up) and saved with the bag.
 const bagUploads = new Map();
+// The Apps Script handles one request at a time and makes the rest wait (up to 10 s, then they fail), so photos
+// go 2 at a time. Each finished photo is kept on the item right away, so an order can go with the ones done.
+let upActive = 0;
+const upQueue = [];
+const upNext = () => { while (upActive < 2 && upQueue.length) upQueue.shift()(); };
+const queued = (fn) => new Promise((res) => { upQueue.push(async () => { upActive++; try { res(await fn()); } catch { res(null); } finally { upActive--; upNext(); } }); upNext(); });
 function preUpload(item) {
   if (!item?.pics?.length) return Promise.resolve(item?.up || []);
   if (item.up?.length === item.pics.length && item.up.every(Boolean)) return Promise.resolve(item.up);
   if (bagUploads.has(item.uid)) return bagUploads.get(item.uid);
   const tag = 'BAG-' + String(item.uid || '').slice(0, 10).toUpperCase();
-  const job = Promise.all(item.pics.map((u, k) => item.up?.[k] || uploadPhoto(u, tag, k + 1)))
-    .then((r) => { item.up = r; bagUploads.delete(item.uid); if (cart.includes(item)) saveCart(); return r; });
+  item.up = Array.from({ length: item.pics.length }, (_, k) => item.up?.[k] || null);
+  const job = Promise.all(item.pics.map((u, k) => item.up[k] || queued(() => uploadPhoto(u, tag, k + 1)).then((r) => {
+    if (r) item.up[k] = r;
+    document.dispatchEvent(new Event('kd-upload'));
+    return r;
+  }))).then((r) => { bagUploads.delete(item.uid); if (cart.includes(item)) saveCart(); return r; });
   bagUploads.set(item.uid, job);
   return job;
 }
@@ -506,15 +516,26 @@ if (!/^#\/(v|m)\//.test(location.hash)) cart.forEach((i) => { preUpload(i); });
 // The waiting screen while the customer's photos upload. It stays on this page: when the photos are in, a big
 // button opens WhatsApp. Phones only hand a wa.me link to the WhatsApp app from a tap, so opening it by itself
 // after the upload would land on WhatsApp's web page instead.
-function sendingOverlay(n) {
+function sendingOverlay(n, doneCount) {
   const el = Object.assign(document.createElement('div'), { className: 'sending' });
+  let skip; const skipped = new Promise((res) => { skip = res; });
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-live', 'polite');
   el.innerHTML = `<div class="w"><img class="logo" src="brand/logo.png" alt="Keydify Dhaka"><div class="ring"></div>
     <h1>Sending your photo${n > 1 ? 's' : ''}…</h1><p>Uploading ${n > 1 ? `${n} photos` : 'your photo'} so we can see ${n > 1 ? 'them' : 'it'}. Takes a few seconds.</p>
-    <div class="sbar"><i></i></div><small>Please keep this page open.</small></div>`;
+    <div class="sbar"><i></i></div><small data-prog>Please keep this page open.</small>
+    <button type="button" class="opt wide skip-go" hidden>Send order now · send the rest in chat</button></div>`;
   document.body.append(el);
+  // Progress, and after 10 seconds a way out: the order goes with the photos already uploaded.
+  const prog = () => { const p = el.querySelector('[data-prog]'); if (p) p.textContent = `${doneCount()} of ${n} photo${n > 1 ? 's' : ''} uploaded · keep this page open`; };
+  document.addEventListener('kd-upload', prog); prog();
+  const t = setTimeout(() => { const b = el.querySelector('.skip-go'); if (b) b.hidden = false; }, 10000);
+  el.querySelector('.skip-go').addEventListener('click', () => skip(true));
   return {
-    ready(wa, ok) {
+    skipped,
+    ready(wa, ok, now) {
+      clearTimeout(t); document.removeEventListener('kd-upload', prog);
+      // Chose "Send order now": that tap opens WhatsApp straight away.
+      if (now) { openWhatsApp({ preventDefault() {} }, wa, true); setTimeout(() => el.remove(), 1500); return; }
       el.querySelector('.w').innerHTML = `<img class="logo" src="brand/logo.png" alt="Keydify Dhaka"><div class="tick">✓</div>
         <h1>${ok ? `Photo${n > 1 ? 's' : ''} sent!` : 'Almost done'}</h1><p>${ok ? 'Now send your order on WhatsApp.' : "Some photos didn't upload. Send your order, then send those photos in the same chat."}</p>
         <a class="cta wide wa-go" href="${wa}" target="_blank" rel="noopener">Send order on WhatsApp</a>`;
@@ -550,13 +571,16 @@ async function placeOrder() {
   // Upload portrait, custom and photobook photos before WhatsApp opens, so their links go in the message.
   // A waiting screen covers the page meanwhile; then the customer taps to open WhatsApp.
   const withPics = cart.filter((i) => PHOTO_PIDS.includes(i.pid) && (i.pics?.length || i.up?.some(Boolean)));
-  let overlay = null, picLinks = withPics.map((i) => i.up || []);
+  let overlay = null, skippedWait = false, picLinks = withPics.map((i) => i.up || []);
   if (withPics.some((i) => !photosReady(i))) {
     placing = true;
-    overlay = sendingOverlay(withPics.reduce((a, i) => a + (i.pics || []).filter((u, k) => !i.up?.[k]).length, 0));
+    const total = withPics.reduce((a, i) => a + (i.pics || []).length, 0);
+    overlay = sendingOverlay(total, () => withPics.reduce((a, i) => a + (i.up || []).filter(Boolean).length, 0));
     const btn = document.querySelector('[data-act=place]'); if (btn) { btn.disabled = true; btn.textContent = 'Sending your photo…'; }
-    // A photo that failed in the background gets one more try now.
-    picLinks = await Promise.all(withPics.map(async (i) => { const r = await preUpload(i); return r.every(Boolean) ? r : preUpload(i); }));
+    // A photo that failed in the background gets one more try now. "Send order now" stops the wait.
+    const all = Promise.all(withPics.map(async (i) => { const r = await preUpload(i); return r.every(Boolean) ? r : preUpload(i); }));
+    skippedWait = await Promise.race([all.then(() => false), overlay.skipped]);
+    picLinks = withPics.map((i) => (i.up || []).slice());
   }
   if (withPics.length) {
     // The design link carries the Drive ids, so the order page can show the customer's photo.
@@ -598,7 +622,7 @@ async function placeOrder() {
   cart = []; saveCart(); formTried = false;
   // Go straight to WhatsApp; the done page stays behind with a button to reopen it.
   const wa = waLink(order.text);
-  if (overlay) { location.hash = '#/done'; overlay.ready(wa, picLinks.every((l) => l.every(Boolean))); return; }
+  if (overlay) { location.hash = '#/done'; placing = false; overlay.ready(wa, picLinks.every((l) => l.length && l.every(Boolean)), skippedWait); return; }
   // Photos were already uploaded from the bag (or there are none): open WhatsApp straight away, still within the tap.
   const w = window.open(wa, '_blank', 'noopener');
   location.hash = '#/done';
@@ -622,8 +646,8 @@ function logToSheet(row) {
 const waLink = (text) => `https://wa.me/${SHOP.whatsapp}?text=${encodeURIComponent(text)}`;
 // On phones, a tap opens the WhatsApp app itself (whatsapp:// link); if nothing takes it within a moment
 // (no app), the normal wa.me web link opens instead. Computers use the wa.me link as usual.
-function openWhatsApp(ev, wa) {
-  if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
+function openWhatsApp(ev, wa, direct) {
+  if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) { if (direct) window.open(wa, '_blank', 'noopener'); return; }
   ev.preventDefault();
   location.href = wa.replace(/^https:\/\/wa\.me\/(\d+)\?text=/, 'whatsapp://send?phone=$1&text=');
   setTimeout(() => { if (!document.hidden) location.href = wa; }, 1600);
@@ -705,7 +729,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-32');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-33');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -758,7 +782,7 @@ function render() {
   else if (route.name === 'product') renderProduct(route.pid);
   else if (route.name === 'bag') renderBag();
   else if (route.name === 'view') renderView(route.code);
-  else if (route.name === 'memo') import('./memo.js?v=20261215-32').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-33').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);
