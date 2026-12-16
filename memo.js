@@ -1,8 +1,8 @@
 // ── MEMO (invoice) page, opened from the "Memo" link in a WhatsApp order ──
 // Only the shop can open it: username + password (see _worker.js).
 // Every price is worked out again here from the items, so an edited link can't change what is charged.
-import { SHOP, ADVANCE } from './config.js?v=20261215-31';
-import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-31';
+import { SHOP, ADVANCE } from './config.js?v=20261215-32';
+import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-32';
 
 const API = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
 const SESSION = 'kd-memo-session';
@@ -57,7 +57,7 @@ export async function renderMemo($app, code, d) {
 
   // Pictures: the customer's own photo when there is one, the flat print design for name / NFC / plate /
   // backpack keychains, and the product photo for the rest.
-  const flat = await import('./flat-design.js?v=20261215-31').catch(() => null);
+  const flat = await import('./flat-design.js?v=20261215-32').catch(() => null);
   await Promise.all(rows.map(async (r) => {
     const drive = d.PHOTO_PIDS.includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
     if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; return; }

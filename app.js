@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-31';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-31';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-32';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-32';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -76,7 +76,7 @@ const saveCart = () => {
   renderTopbar();
 };
 // A portrait or custom design whose photos couldn't be kept asks for them in WhatsApp instead.
-cart.forEach((i) => { if (PHOTO_PIDS.includes(i.pid) && i.pid !== 'book' && !i.pics?.length && i.st?.photoCount) { i.st.photoCount = 0; i.spec = PRODUCTS[i.pid].spec({ ...i.st, photos: [] }); } });
+cart.forEach((i) => { if (PHOTO_PIDS.includes(i.pid) && i.pid !== 'book' && !i.pics?.length && !i.up?.some(Boolean) && i.st?.photoCount) { i.st.photoCount = 0; i.spec = PRODUCTS[i.pid].spec({ ...i.st, photos: [] }); } });
 const cartCount = () => cart.reduce((a, i) => a + i.qty, 0);
 
 const $app = document.getElementById('app');
@@ -283,6 +283,7 @@ function addToBag() {
   cart.push({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pid, st: saved, label: p.label(st), spec: p.spec(st), unit: p.price(st), qty: 1,
     ...(PHOTO_PIDS.includes(pid) && photos?.length ? { pics: photos.filter((u) => u.startsWith('data:image/jpeg')) } : {}) });
   saveCart();
+  preUpload(cart[cart.length - 1]);
   st._tried = false;
   toast(cutNote(pid, st) ? `Added with ${p.label(st).split(' · ').pop()} only` : 'Added to bag');
   // A photo item starts fresh after it goes in the bag, so the next photo gets its own options.
@@ -462,22 +463,22 @@ function refreshTotals() {
 // Portrait photos: shrunk to a JPEG in the browser (long side 1400 px) so they fit in the bag and upload fast.
 async function shrinkPhoto(file) {
   try {
-    const bmp = await createImageBitmap(file), k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
     const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', .8);
+    return c.toDataURL('image/jpeg', .78);
   } catch { toast("That photo couldn't be opened. Try another one."); return ''; }
 }
 // Saves one photo to the shop's Google Drive (through the order sheet's Apps Script) and returns { url, id }.
 // Goes through the website's own /api/photo first (works on networks that block Google's script address),
-// then straight to the Apps Script. Each way gets one more try if it fails.
+// then straight to the Apps Script.
 async function uploadPhoto(dataUrl, id, n) {
   if (!SHOP.orderSheet) return null;
   const body = JSON.stringify({ kind: 'photo', id, n, data: dataUrl.split(',')[1] });
   const api = location.hostname.endsWith('keydify.com') ? '/api/photo' : 'https://www.keydify.com/api/photo';
-  const routes = [[api, { 'Content-Type': 'application/json' }], [SHOP.orderSheet, undefined], [api, { 'Content-Type': 'application/json' }], [SHOP.orderSheet, undefined]];
+  const routes = [[api, { 'Content-Type': 'application/json' }], [SHOP.orderSheet, undefined]];
   for (const [url, headers] of routes) {
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
     try {
       const r = await fetch(url, { method: 'POST', headers, body, signal: ctl.signal });
       const j = await r.json();
@@ -487,6 +488,21 @@ async function uploadPhoto(dataUrl, id, n) {
   return null;
 }
 let placing = false;
+// Photos start uploading as soon as their item goes in the bag, so they're usually done by the time the
+// customer orders. Results are kept on the item (item.up) and saved with the bag.
+const bagUploads = new Map();
+function preUpload(item) {
+  if (!item?.pics?.length) return Promise.resolve(item?.up || []);
+  if (item.up?.length === item.pics.length && item.up.every(Boolean)) return Promise.resolve(item.up);
+  if (bagUploads.has(item.uid)) return bagUploads.get(item.uid);
+  const tag = 'BAG-' + String(item.uid || '').slice(0, 10).toUpperCase();
+  const job = Promise.all(item.pics.map((u, k) => item.up?.[k] || uploadPhoto(u, tag, k + 1)))
+    .then((r) => { item.up = r; bagUploads.delete(item.uid); if (cart.includes(item)) saveCart(); return r; });
+  bagUploads.set(item.uid, job);
+  return job;
+}
+const photosReady = (i) => (i.pics?.length ? i.up?.length === i.pics.length && i.up.every(Boolean) : true);
+if (!/^#\/(v|m)\//.test(location.hash)) cart.forEach((i) => { preUpload(i); });
 // The waiting screen while the customer's photos upload. It stays on this page: when the photos are in, a big
 // button opens WhatsApp. Phones only hand a wa.me link to the WhatsApp app from a tap, so opening it by itself
 // after the upload would land on WhatsApp's web page instead.
@@ -502,7 +518,7 @@ function sendingOverlay(n) {
       el.querySelector('.w').innerHTML = `<img class="logo" src="brand/logo.png" alt="Keydify Dhaka"><div class="tick">✓</div>
         <h1>${ok ? `Photo${n > 1 ? 's' : ''} sent!` : 'Almost done'}</h1><p>${ok ? 'Now send your order on WhatsApp.' : "Some photos didn't upload. Send your order, then send those photos in the same chat."}</p>
         <a class="cta wide wa-go" href="${wa}" target="_blank" rel="noopener">Send order on WhatsApp</a>`;
-      el.querySelector('.wa-go').addEventListener('click', () => setTimeout(() => el.remove(), 400));
+      el.querySelector('.wa-go').addEventListener('click', (ev) => { openWhatsApp(ev, wa); setTimeout(() => el.remove(), 1500); });
     },
     remove: () => el.remove(),
   };
@@ -533,14 +549,16 @@ async function placeOrder() {
   const linkOfBook = (i) => { const k = withPics.indexOf(i); return k < 0 ? 0 : picLinks[k].filter(Boolean).length; };
   // Upload portrait, custom and photobook photos before WhatsApp opens, so their links go in the message.
   // A waiting screen covers the page meanwhile; then the customer taps to open WhatsApp.
-  const withPics = cart.filter((i) => PHOTO_PIDS.includes(i.pid) && i.pics?.length);
-  let overlay = null, picLinks = [];
-  if (withPics.length) {
+  const withPics = cart.filter((i) => PHOTO_PIDS.includes(i.pid) && (i.pics?.length || i.up?.some(Boolean)));
+  let overlay = null, picLinks = withPics.map((i) => i.up || []);
+  if (withPics.some((i) => !photosReady(i))) {
     placing = true;
-    overlay = sendingOverlay(withPics.reduce((a, i) => a + i.pics.length, 0));
+    overlay = sendingOverlay(withPics.reduce((a, i) => a + (i.pics || []).filter((u, k) => !i.up?.[k]).length, 0));
     const btn = document.querySelector('[data-act=place]'); if (btn) { btn.disabled = true; btn.textContent = 'Sending your photo…'; }
-    let n = 0;
-    picLinks = await Promise.all(withPics.map((i) => Promise.all(i.pics.map((u) => uploadPhoto(u, id, ++n)))));
+    // A photo that failed in the background gets one more try now.
+    picLinks = await Promise.all(withPics.map(async (i) => { const r = await preUpload(i); return r.every(Boolean) ? r : preUpload(i); }));
+  }
+  if (withPics.length) {
     // The design link carries the Drive ids, so the order page can show the customer's photo.
     withPics.forEach((i, k) => { const ids = picLinks[k].filter((r) => r?.id).map((r) => r.id); if (ids.length) i.st = { ...i.st, photoIds: ids }; });
     placing = false;
@@ -581,7 +599,8 @@ async function placeOrder() {
   // Go straight to WhatsApp; the done page stays behind with a button to reopen it.
   const wa = waLink(order.text);
   if (overlay) { location.hash = '#/done'; overlay.ready(wa, picLinks.every((l) => l.every(Boolean))); return; }
-  const w = withPics.length ? null : window.open(wa, '_blank', 'noopener');
+  // Photos were already uploaded from the bag (or there are none): open WhatsApp straight away, still within the tap.
+  const w = window.open(wa, '_blank', 'noopener');
   location.hash = '#/done';
   if (!w) setTimeout(() => { location.href = wa; }, 50);
 }
@@ -601,6 +620,14 @@ function logToSheet(row) {
   } catch { /* the WhatsApp message still has the full order */ }
 }
 const waLink = (text) => `https://wa.me/${SHOP.whatsapp}?text=${encodeURIComponent(text)}`;
+// On phones, a tap opens the WhatsApp app itself (whatsapp:// link); if nothing takes it within a moment
+// (no app), the normal wa.me web link opens instead. Computers use the wa.me link as usual.
+function openWhatsApp(ev, wa) {
+  if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
+  ev.preventDefault();
+  location.href = wa.replace(/^https:\/\/wa\.me\/(\d+)\?text=/, 'whatsapp://send?phone=$1&text=');
+  setTimeout(() => { if (!document.hidden) location.href = wa; }, 1600);
+}
 
 // ── DESIGN VIEW (opened from the link in the WhatsApp order) ──
 // A design link comes from a customer's message, so it could be edited by hand. Only settings the product
@@ -678,7 +705,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-31');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-32');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -704,7 +731,7 @@ function renderDone() {
       ${o.photos ? `<p class="note" style="margin:0;text-align:left">In the same chat, send your <b>${o.photos} photobook photo${o.photos === 1 ? '' : 's'}</b>.</p>` : ''}
       ${o.portraits ? `<p class="note" style="margin:0;text-align:left">In the same chat, send the <b>photo for your portrait keychain</b> so we can draw it.</p>` : ''}
       ${o.customPics ? `<p class="note" style="margin:0;text-align:left">In the same chat, send the <b>pictures for your custom design</b>.</p>` : ''}
-      <a class="cta wide" href="${wa}" target="_blank" rel="noopener" style="background:#25D366">WhatsApp didn't open? Tap here</a>
+      <a class="cta wide" data-wa href="${wa}" target="_blank" rel="noopener" style="background:#25D366">WhatsApp didn't open? Tap here</a>
       <button type="button" class="cta wide ghost" data-act="shop">Shop more products</button>
     </section>
     <details class="card" style="gap:8px"><summary style="cursor:pointer;font-weight:600">See order details</summary><pre style="white-space:pre-wrap;font:inherit;font-size:14px;margin:8px 0 0">${esc(o.text)}</pre></details>`;
@@ -731,7 +758,7 @@ function render() {
   else if (route.name === 'product') renderProduct(route.pid);
   else if (route.name === 'bag') renderBag();
   else if (route.name === 'view') renderView(route.code);
-  else if (route.name === 'memo') import('./memo.js?v=20261215-31').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-32').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);
@@ -893,6 +920,7 @@ $app.addEventListener('change', (ev) => {
     });
   }
 });
+$app.addEventListener('click', (ev) => { const a = ev.target.closest?.('a[data-wa]'); if (a) openWhatsApp(ev, a.href); });
 $app.addEventListener('focusout', (ev) => { if (ev.target?.dataset?.bind) undoField = null; });
 
 // ── REAL PHOTOS (full-screen viewer) ─────────────────────
