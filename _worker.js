@@ -90,6 +90,22 @@ async function memo(request, env, json, path) {
   }
   return json({ error: 'Not found' }, 404);
 }
+// Customer photos (portrait and custom keychains) go through here to the Apps Script, which saves them in
+// the shop's Drive: some phone networks block script.google.com, so uploading straight there can fail.
+async function photo(request, env, json) {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  const text = await request.text();
+  if (text.length > 5000000) return json({ ok: false, error: 'Photo too large' }, 413);
+  let b; try { b = JSON.parse(text); } catch { return json({ ok: false }, 400); }
+  const data = String(b.data || '');
+  if (!/^\/9j\/[A-Za-z0-9+/=]+$/.test(data)) return json({ ok: false, error: 'Not a JPEG' }, 400);
+  try {
+    const r = await fetch(env.MEMBER_CHECK_URL || MEMBER_CHECK, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ kind: 'photo', id: String(b.id || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 30), n: Math.max(1, Math.min(9, Number(b.n) || 1)), data }) });
+    const j = JSON.parse(await r.text());
+    return json(j && j.ok ? { ok: true, url: j.url, id: j.id } : { ok: false });
+  } catch { return json({ ok: false, error: 'Drive unavailable' }, 424); }
+}
 function headers(origin) {
   return { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Vary': 'Origin', ...(origins.has(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' } : {}) };
 }
@@ -100,10 +116,15 @@ async function totals(db) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path !== '/api/stats' && path !== '/api/member' && !path.startsWith('/api/memo/')) return env.ASSETS.fetch(request);
+    if (path !== '/api/stats' && path !== '/api/member' && path !== '/api/photo' && !path.startsWith('/api/memo/')) return env.ASSETS.fetch(request);
     const origin = request.headers.get('Origin') || '';
     const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: headers(origin) });
     if (origin && !origins.has(origin)) return json({ error: 'Origin not allowed' }, 403);
+    if (path === '/api/photo') {
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: headers(origin) });
+      if (!origins.has(origin)) return json({ error: 'Origin not allowed' }, 403);
+      return photo(request, env, json);
+    }
     if (path.startsWith('/api/memo/')) {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: headers(origin) });
       if (!origins.has(origin)) return json({ error: 'Origin not allowed' }, 403);

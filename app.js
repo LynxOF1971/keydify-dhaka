@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-28';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-28';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-29';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-29';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -63,7 +63,18 @@ let cart = store.get('ly-cart', []);
 cart.forEach((i) => { try { const n = PRODUCTS[i.pid]?.price({ ...PRODUCTS[i.pid].init(i.st?.name || ''), ...i.st }); if (Number.isFinite(n) && n > 0) i.unit = n; } catch {} });
 // Portrait photos make the saved bag big. If the browser can't hold it, the bag is saved without them
 // (they stay in this visit's memory), so the rest of the bag is never lost.
-const saveCart = () => { if (!store.set('ly-cart', cart)) store.set('ly-cart', cart.map(({ pics, ...i }) => i)); renderTopbar(); };
+// Photos make the saved bag big. If it doesn't fit in the browser's storage, photos are left out of the saved
+// copy one at a time, newest first, so the rest are still kept (the bag on screen keeps them all until a reload).
+const saveCart = () => {
+  if (!store.set('ly-cart', cart)) {
+    const copy = cart.map((i) => ({ ...i, ...(i.pics ? { pics: [...i.pics] } : {}) }));
+    for (let k = copy.length - 1; k >= 0; k--) {
+      while (copy[k].pics?.length) { copy[k].pics.pop(); if (!copy[k].pics.length) delete copy[k].pics; if (store.set('ly-cart', copy)) { renderTopbar(); return; } }
+    }
+    store.set('ly-cart', copy);
+  }
+  renderTopbar();
+};
 // A portrait or custom design whose photos couldn't be kept asks for them in WhatsApp instead.
 cart.forEach((i) => { if (PHOTO_PIDS.includes(i.pid) && !i.pics?.length && i.st?.photoCount) { i.st.photoCount = 0; i.spec = PRODUCTS[i.pid].spec({ ...i.st, photos: [] }); } });
 const cartCount = () => cart.reduce((a, i) => a + i.qty, 0);
@@ -451,21 +462,29 @@ function refreshTotals() {
 // Portrait photos: shrunk to a JPEG in the browser (long side 1400 px) so they fit in the bag and upload fast.
 async function shrinkPhoto(file) {
   try {
-    const bmp = await createImageBitmap(file), k = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
     const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', .82);
+    return c.toDataURL('image/jpeg', .8);
   } catch { toast("That photo couldn't be opened. Try another one."); return ''; }
 }
 // Saves one photo to the shop's Google Drive (through the order sheet's Apps Script) and returns { url, id }.
+// Goes through the website's own /api/photo first (works on networks that block Google's script address),
+// then straight to the Apps Script. Each way gets one more try if it fails.
 async function uploadPhoto(dataUrl, id, n) {
   if (!SHOP.orderSheet) return null;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
-  try {
-    const r = await fetch(SHOP.orderSheet, { method: 'POST', body: JSON.stringify({ kind: 'photo', id, n, data: dataUrl.split(',')[1] }), signal: ctl.signal });
-    const j = await r.json();
-    return j && j.ok && typeof j.url === 'string' && j.url.startsWith('https://') ? { url: j.url, id: DRIVE_ID.test(j.id || '') ? j.id : '' } : null;
-  } catch { return null; } finally { clearTimeout(timer); }
+  const body = JSON.stringify({ kind: 'photo', id, n, data: dataUrl.split(',')[1] });
+  const api = location.hostname.endsWith('keydify.com') ? '/api/photo' : 'https://www.keydify.com/api/photo';
+  const routes = [[api, { 'Content-Type': 'application/json' }], [SHOP.orderSheet, undefined], [api, { 'Content-Type': 'application/json' }], [SHOP.orderSheet, undefined]];
+  for (const [url, headers] of routes) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
+    try {
+      const r = await fetch(url, { method: 'POST', headers, body, signal: ctl.signal });
+      const j = await r.json();
+      if (j && j.ok && typeof j.url === 'string' && j.url.startsWith('https://')) return { url: j.url, id: DRIVE_ID.test(j.id || '') ? j.id : '' };
+    } catch { /* next way */ } finally { clearTimeout(timer); }
+  }
+  return null;
 }
 let placing = false;
 // The waiting screen in the new tab while the customer's photos upload, before WhatsApp opens.
@@ -649,7 +668,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-28');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-29');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -702,7 +721,7 @@ function render() {
   else if (route.name === 'product') renderProduct(route.pid);
   else if (route.name === 'bag') renderBag();
   else if (route.name === 'view') renderView(route.code);
-  else if (route.name === 'memo') import('./memo.js?v=20261215-28').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-29').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);
