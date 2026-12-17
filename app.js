@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-33';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-33';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-34';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-34';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -365,11 +365,29 @@ const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').re
 const unb64u = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
 // The design link also carries the order time and the customer's delivery details, so the shop's
 // "Open memo" button on the design page can make the invoice (the memo itself needs the shop's login).
-const designLink = (id, at) => {
-  const items = cart.map((i) => { const { photos, ...s } = i.st; return { p: i.pid, s, q: i.qty }; });
-  const c = { n: form.name.trim(), ph: form.phone.trim(), a: form.address.trim(), ar: form.area, no: form.note.trim() };
-  return `${location.origin}${location.pathname}#/v/${b64u(JSON.stringify({ id, at, items, c }))}`;
-};
+// Orders now go out with a short link (#/o/CODE): the details are saved on our server under the code.
+// Old long #/v/ links in past chats still open.
+const API_BASE = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
+const SHORT = /^[A-Za-z0-9]{10}$/;
+const newCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; return [...crypto.getRandomValues(new Uint8Array(10))].map((b) => a[b % a.length]).join(''); };
+const orderData = (id, at) => ({
+  id, at,
+  items: cart.map((i) => { const { photos, ...s } = i.st; return { p: i.pid, s, q: i.qty }; }),
+  c: { n: form.name.trim(), ph: form.phone.trim(), a: form.address.trim(), ar: form.area, no: form.note.trim() },
+});
+const shortLink = (code) => `${location.origin.includes('keydify.com') ? location.origin : 'https://www.keydify.com'}/#/o/${code}`;
+// Saved without waiting, so WhatsApp still opens on the tap. Until the server says it's saved, the order
+// waits in the bag's storage and is sent again on the next visit.
+const PENDING = 'kd-order-pending';
+function saveOrder(rec) {
+  if (rec) { const all = store.get(PENDING, []).filter((r) => r.code !== rec.code); all.push(rec); store.set(PENDING, all.slice(-5)); }
+  for (const r of store.get(PENDING, [])) {
+    fetch(`${API_BASE}/api/order`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r) })
+      .then((res) => { if (res.ok) store.set(PENDING, store.get(PENDING, []).filter((x) => x.code !== r.code)); })
+      .catch(() => {});
+  }
+}
+setTimeout(() => saveOrder(), 1500);
 const phoneOk = (v) => /^(?:\+?88)?01[3-9]\d{8}$/.test(v.replace(/[০-৯]/g, (c) => c.charCodeAt(0) - 0x09E6).replace(/[\s-]/g, ''));
 function formErrors() {
   const e = {};
@@ -593,6 +611,8 @@ async function placeOrder() {
   // Photos still to come in the chat: every portrait without uploaded photos, and custom designs whose pictures didn't upload.
   const portraits = cart.filter((i) => i.pid === 'portrait' && !linkOf(i).length).length;
   const customPics = cart.filter((i) => i.pid === 'custom' && i.pics?.length && !linkOf(i).length).length;
+  const code = newCode(), link = shortLink(code);
+  saveOrder({ code, data: orderData(id, d.toISOString()) });
   const lines = [
     `New order ${id}`, '',
     ...cart.map((i, n) => `${n + 1}) ${i.label}\n   ${i.spec}\n   ${i.qty} × ${tk(i.unit)} = ${tk(i.unit * i.qty)}${linkOf(i).map((u, k) => `\n   📷 Photo ${k + 1}: ${u}`).join('')}`),
@@ -604,7 +624,7 @@ async function placeOrder() {
     `Total: ${tk(t.total)}`, ...(t.advance ? [`Advance: ${tk(t.advance)}`, `Pay on delivery: ${tk(t.total - t.advance)}`] : []), ...(t.saved ? [`Customer saved: ${tk(t.saved)}`] : []), '',
     `Name: ${form.name.trim()}`, `Phone: ${form.phone.trim()}`, `Address: ${form.address.trim()}`,
     ...(form.note.trim() ? [`Note: ${form.note.trim()}`] : []),
-    '', `See my design (3D preview):`, designLink(id, d.toISOString()),
+    '', `See my design (3D preview):`, link,
     ...(photos ? ['', `I will send ${photos} photo${photos === 1 ? '' : 's'} for the photobook in this chat.`] : []),
     ...(portraits ? ['', `I will send the photo${portraits > 1 ? 's' : ''} for the portrait keychain${portraits > 1 ? 's' : ''} in this chat.`] : []),
     ...(customPics ? ['', `I will send the pictures for my custom design in this chat.`] : []),
@@ -616,7 +636,7 @@ async function placeOrder() {
     items: [...cart.map((i) => `${i.qty} × ${i.label}`), ...(t.card ? [`1 × ${MEMBER_CARD} (free gift)`] : []),
       ...(t.isMember ? [`★ Member${t.off ? `: ${t.offLabel} discount −${t.off}` : ''}`] : [])].join('\n'),
     details: cart.map((i) => `${i.label}: ${i.spec}${linkOf(i).map((u, k) => ` · photo ${k + 1}: ${u}`).join('')}`).join('\n'),
-    sub: t.sub, delivery: t.free ? 0 : t.fee, total: t.total, photos, note: form.note.trim(), link: designLink(id, d.toISOString()),
+    sub: t.sub, delivery: t.free ? 0 : t.fee, total: t.total, photos, note: form.note.trim(), link,
   });
   store.set('ly-last-order', order);
   cart = []; saveCart(); formTried = false;
@@ -684,9 +704,17 @@ function cleanState(pid, s) {
 // Marks an item that has an NFC chip, so the shop sees it at a glance on the order design page.
 // A gold stamp next to the item's name, so the shop sees it at a glance.
 const NFC_STAMP = '<span class="nfc-stamp" role="img" aria-label="Has an NFC chip"><b>NFC</b><i>CHIP</i></span>';
-function renderView(code) {
+// Short link: load the order from the server, then show it like a long link.
+async function renderShort(code) {
+  $app.innerHTML = `<section class="pad stack" style="padding-top:40px;align-items:center;text-align:center"><p class="lede">Loading the design…</p></section>`;
+  let data = null;
+  try { const r = await fetch(`${API_BASE}/api/order?c=${code}`); if (r.ok) data = (await r.json()).data; } catch { /* shown as broken */ }
+  if (route.name === 'short' && route.code === code) renderView(null, data, `o-${code}`);
+}
+function renderView(code, preset, memoCode) {
   let data;
-  try { data = JSON.parse(unb64u(code)); } catch { data = null; }
+  if (preset !== undefined) data = preset;
+  else try { data = JSON.parse(unb64u(code)); } catch { data = null; }
   const items = (Array.isArray(data?.items) ? data.items : []).filter((i) => i && Object.prototype.hasOwnProperty.call(PRODUCTS, i.p))
     .map((i) => ({ p: i.p, s: cleanState(i.p, i.s), q: Math.max(1, Math.min(50, Math.floor(Number(i.q)) || 1)) }));
   if (!items.length) {
@@ -711,7 +739,7 @@ function renderView(code) {
         ${JPG_ITEMS.includes(i.p) ? jpgCard(n, st, i.p) : ''}
       </section>`;
     }).join('')}
-    ${data.c ? `<section class="pad" style="margin-top:22px"><a class="cta wide" href="#/m/${code}" style="background:#121212;color:#fff;border-color:#121212">🧾 Open memo (invoice) · shop only</a></section>` : ''}
+    ${data.c || data.hasC ? `<section class="pad" style="margin-top:22px"><a class="cta wide" href="#/m/${memoCode || code}" style="background:#121212;color:#fff;border-color:#121212">🧾 Open memo (invoice) · shop only</a></section>` : ''}
     <div style="height:24px"></div>`;
   $app.querySelectorAll('[data-jpg]').forEach((b) => b.addEventListener('click', () => saveJPG(b, items[+b.dataset.n], data.id)));
   // Drive needs a moment to make the preview of a just-uploaded photo, so a failed one is tried again.
@@ -729,7 +757,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-33');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-34');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -768,6 +796,8 @@ function parse() {
   if (m && PRODUCTS[m[1]]) return { name: 'product', pid: m[1] };
   if (h === 'bag') return { name: 'bag' };
   if (h === 'done') return { name: 'done' };
+  const o = h.match(/^o\/([A-Za-z0-9]{10})$/);
+  if (o) return { name: 'short', code: o[1] };
   const v = h.match(/^v\/([\w-]+)/);
   if (v) return { name: 'view', code: v[1] };
   const mm = h.match(/^m\/([\w-]+)/);
@@ -782,7 +812,8 @@ function render() {
   else if (route.name === 'product') renderProduct(route.pid);
   else if (route.name === 'bag') renderBag();
   else if (route.name === 'view') renderView(route.code);
-  else if (route.name === 'memo') import('./memo.js?v=20261215-33').then((m) => m.renderMemo($app, route.code, { unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'short') renderShort(route.code);
+  else if (route.name === 'memo') import('./memo.js?v=20261215-34').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);

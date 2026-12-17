@@ -106,6 +106,34 @@ async function photo(request, env, json) {
     return json(j && j.ok ? { ok: true, url: j.url, id: j.id } : { ok: false });
   } catch { return json({ ok: false, error: 'Drive unavailable' }, 424); }
 }
+// Short order links: the order's details are kept here under a random 10-letter code, so the WhatsApp
+// message carries keydify.com/#/o/CODE instead of the whole order. Anyone with the link sees the design;
+// the customer's name, phone and address come back only to the shop's memo login.
+const ORDER_CODE = /^[A-Za-z0-9]{10}$/;
+async function order(request, env, json, origin) {
+  const db = env.KEYDIFY_STATS;
+  if (!db) return json({ error: 'Not connected' }, 503);
+  await db.prepare('CREATE TABLE IF NOT EXISTS orders (code TEXT PRIMARY KEY, data TEXT NOT NULL, ts INTEGER)').run();
+  if (request.method === 'POST') {
+    if (!origins.has(origin)) return json({ error: 'Origin not allowed' }, 403);
+    const text = await request.text();
+    if (text.length > 20000) return json({ error: 'Order too large' }, 413);
+    let b; try { b = JSON.parse(text); } catch { return json({ error: 'Invalid JSON' }, 400); }
+    if (!ORDER_CODE.test(b?.code || '') || !b.data || typeof b.data !== 'object' || !Array.isArray(b.data.items)) return json({ error: 'Invalid order' }, 400);
+    // The first save wins, so a link can't be changed afterwards.
+    await db.prepare('INSERT OR IGNORE INTO orders (code, data, ts) VALUES (?, ?, ?)').bind(b.code, JSON.stringify(b.data), Date.now()).run();
+    return json({ ok: true });
+  }
+  if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+  const q = new URL(request.url).searchParams, code = q.get('c') || '';
+  if (!ORDER_CODE.test(code)) return json({ error: 'Invalid link' }, 400);
+  const row = await db.prepare('SELECT data FROM orders WHERE code = ?').bind(code).first();
+  if (!row) return json({ error: 'Not found' }, 404);
+  const data = JSON.parse(row.data);
+  if (q.get('t') && (await memoSession((await memoConf(db)).secret, q.get('t')))) return json({ data });
+  const { c, at, ...pub } = data;
+  return json({ data: { ...pub, hasC: !!c } });
+}
 function headers(origin) {
   return { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Vary': 'Origin', ...(origins.has(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' } : {}) };
 }
@@ -116,10 +144,14 @@ async function totals(db) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path !== '/api/stats' && path !== '/api/member' && path !== '/api/photo' && !path.startsWith('/api/memo/')) return env.ASSETS.fetch(request);
+    if (path !== '/api/stats' && path !== '/api/member' && path !== '/api/photo' && path !== '/api/order' && !path.startsWith('/api/memo/')) return env.ASSETS.fetch(request);
     const origin = request.headers.get('Origin') || '';
     const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: headers(origin) });
     if (origin && !origins.has(origin)) return json({ error: 'Origin not allowed' }, 403);
+    if (path === '/api/order') {
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: headers(origin) });
+      try { return await order(request, env, json, origin); } catch { return json({ error: 'Orders temporarily unavailable' }, 503); }
+    }
     if (path === '/api/photo') {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: headers(origin) });
       if (!origins.has(origin)) return json({ error: 'Origin not allowed' }, 403);

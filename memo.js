@@ -1,8 +1,8 @@
 // ── MEMO (invoice) page, opened from the "Memo" link in a WhatsApp order ──
 // Only the shop can open it: username + password (see _worker.js).
 // Every price is worked out again here from the items, so an edited link can't change what is charged.
-import { SHOP, ADVANCE } from './config.js?v=20261215-33';
-import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-33';
+import { SHOP, ADVANCE } from './config.js?v=20261215-34';
+import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-34';
 
 const API = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
 const SESSION = 'kd-memo-session';
@@ -28,7 +28,17 @@ const CSS = `<style>
 
 export async function renderMemo($app, code, d) {
   let data;
-  try { data = JSON.parse(d.unb64u(code)); } catch { data = null; }
+  // Short link (o-CODE): the order is on our server, and its customer details come only with the shop's login.
+  const short = /^o-([A-Za-z0-9]{10})$/.exec(code);
+  if (short) {
+    if (!session()) return login($app, () => renderMemo($app, code, d));
+    $app.innerHTML = `${CSS}<section class="memo-wrap"><p class="lede">Loading the order…</p></section>`;
+    try {
+      const r = await fetch(`${API}/api/order?c=${short[1]}&t=${encodeURIComponent(session().token)}`);
+      data = r.ok ? (await r.json()).data : null;
+      if (data && !data.c) { sessionStorage.removeItem(SESSION); return login($app, () => renderMemo($app, code, d)); }
+    } catch { data = null; }
+  } else try { data = JSON.parse(d.unb64u(code)); } catch { data = null; }
   const items = (Array.isArray(data?.items) ? data.items : []).filter((i) => i && Object.prototype.hasOwnProperty.call(PRODUCTS, i.p))
     .map((i) => ({ p: i.p, s: d.cleanState(i.p, i.s), q: Math.max(1, Math.min(50, Math.floor(Number(i.q)) || 1)) }));
   const c = data?.c && typeof data.c === 'object' ? data.c : {};
@@ -57,7 +67,7 @@ export async function renderMemo($app, code, d) {
 
   // Pictures: the customer's own photo when there is one, the flat print design for name / NFC / plate /
   // backpack keychains, and the product photo for the rest.
-  const flat = await import('./flat-design.js?v=20261215-33').catch(() => null);
+  const flat = await import('./flat-design.js?v=20261215-34').catch(() => null);
   await Promise.all(rows.map(async (r) => {
     const drive = d.PHOTO_PIDS.includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
     if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; return; }
