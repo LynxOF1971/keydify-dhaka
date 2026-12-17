@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-35';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-35';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-36';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-36';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -757,7 +757,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-35');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-36');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -810,10 +810,10 @@ function render() {
   renderTopbar();
   if (route.name === 'home') renderHome();
   else if (route.name === 'product') renderProduct(route.pid);
-  else if (route.name === 'bag') renderBag();
+  else if (route.name === 'bag') { renderBag(); checkUpdate(); }
   else if (route.name === 'view') renderView(route.code);
   else if (route.name === 'short') renderShort(route.code);
-  else if (route.name === 'memo') import('./memo.js?v=20261215-35').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-36').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);
@@ -1069,8 +1069,8 @@ watchCards();
 
 // An old tab (opened before an update) reloads itself when the customer comes back to it, so it never sends
 // an order with old code. The bag and the delivery form are saved, so nothing is lost.
-const MY_VER = new URL(import.meta.url).searchParams.get('v');
 async function checkUpdate() {
+  const MY_VER = new URL(import.meta.url).searchParams.get('v');
   if (!MY_VER || placing || document.querySelector('.sending') || route?.name === 'memo') return;
   try {
     const html = await (await fetch(`${location.pathname}?u=${Date.now()}`, { cache: 'no-store' })).text();
