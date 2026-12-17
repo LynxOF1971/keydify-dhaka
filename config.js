@@ -124,3 +124,12 @@ export const REAL_PHOTOS = {
   name: [],
   doriee: ['photos/doriee-1.jpg'],
 };
+
+// Shown at the bottom of every memo (invoice). Change the wording here any time.
+export const MEMO_POLICY = [
+  'Every item is custom-made for you, so we can\'t accept returns or give refunds for a change of mind, a name or spelling you approved, or colour looking slightly different from your screen.',
+  'If your item arrives damaged or not as ordered, message us on WhatsApp within 24 hours of delivery with photos or an unboxing video. We\'ll remake or replace it for free.',
+  'The advance confirms your order and starts production, so it can\'t be refunded once printing has started.',
+  'If the parcel is refused at delivery, the advance covers the delivery and production cost.',
+  'Please check your parcel in front of the delivery person before paying.',
+];
