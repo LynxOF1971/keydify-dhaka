@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-88';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-90';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -908,7 +908,7 @@ const KITS = {
   spain: { label: 'Spain', body: 'red', alt: 'yellow', trim: 'yellow', ink: 'yellow', pat: 'shoulder' },
   france: { label: 'France', body: 'navy', trim: 'white', trim2: 'red', ink: 'white' },
   england: { label: 'England', body: 'white', trim: 'navy', ink: 'navy', hem: true },
-  norway: { label: 'Norway', body: 'red', alt: 'navy', trim: 'red', ink: 'white', pat: 'sleeves' },
+  norway: { label: 'Norway', body: 'red', alt: 'navy', trim: 'navy', ink: 'white', pat: 'sleeves' },
   germany: { label: 'Germany', body: 'white', trim: 'black', ink: 'black' },
   italy: { label: 'Italy', body: 'blue', trim: 'white', ink: 'white' },
   netherlands: { label: 'Netherlands', body: 'orange', trim: 'black', ink: 'black' },
@@ -922,9 +922,29 @@ const KITS = {
   colombia: { label: 'Colombia', body: 'yellow', trim: 'navy', ink: 'navy' },
   morocco: { label: 'Morocco', body: 'red', trim: 'green', ink: 'white' },
   saudi: { label: 'Saudi Arabia', body: 'white', trim: 'green', ink: 'green' },
+  // Clubs: the same plain colours, stripes and panels, still no badges or logos.
+  barcelona: { label: 'Barcelona', club: true, body: 'blue', alt: 'red', trim: 'red', ink: 'yellow', pat: 'stripes' },
+  realmadrid: { label: 'Real Madrid', club: true, body: 'white', trim: 'oak', ink: 'black' },
+  atletico: { label: 'Atlético Madrid', club: true, body: 'white', alt: 'red', trim: 'navy', ink: 'navy', pat: 'stripes' },
+  bayern: { label: 'Bayern', club: true, body: 'red', trim: 'white', ink: 'white' },
+  dortmund: { label: 'Dortmund', club: true, body: 'yellow', trim: 'black', ink: 'black' },
+  leverkusen: { label: 'Leverkusen', club: true, body: 'black', trim: 'red', ink: 'white' },
+  alhilal: { label: 'Al Hilal', club: true, body: 'blue', trim: 'white', ink: 'white' },
+  alnassr: { label: 'Al Nassr', club: true, body: 'yellow', trim: 'navy', ink: 'navy' },
+  inter: { label: 'Inter', club: true, body: 'blue', alt: 'black', trim: 'black', ink: 'white', pat: 'stripes' },
+  acmilan: { label: 'AC Milan', club: true, body: 'red', alt: 'black', trim: 'black', ink: 'white', pat: 'stripes' },
+  napoli: { label: 'Napoli', club: true, body: 'sky', trim: 'navy', ink: 'navy' },
+  manutd: { label: 'Man United', club: true, body: 'red', trim: 'black', ink: 'white' },
+  mancity: { label: 'Man City', club: true, body: 'sky', trim: 'navy', ink: 'navy' },
+  liverpool: { label: 'Liverpool', club: true, body: 'red', trim: 'white', ink: 'white' },
+  arsenal: { label: 'Arsenal', club: true, body: 'red', alt: 'white', trim: 'white', ink: 'white', pat: 'sleeves' },
+  chelsea: { label: 'Chelsea', club: true, body: 'blue', trim: 'white', ink: 'white' },
+  tottenham: { label: 'Tottenham', club: true, body: 'white', trim: 'navy', ink: 'navy' },
 };
 const KIT_KEYS = ['body', 'alt', 'trim', 'trim2', 'ink'];
 const kitOf = (st) => KITS[st.kit] || KITS.argentina;
+// Which list the team picker shows: the one the customer switched to, else the one their team is in.
+const jerseyGroup = (st) => st.group || (kitOf(st).club ? 'club' : 'national');
 // Has the customer changed any colour from the country's own?
 const kitChanged = (st) => KIT_KEYS.some((k) => (st[k] || '') !== (kitOf(st)[k] || ''));
 // Filament colours the jersey uses: 2 colours is the base price, 3 or 4 cost more. The Argentina jersey in its
@@ -992,7 +1012,7 @@ function jerseySVG(st, size = 200, text = true) {
 const jersey = {
   id: 'jersey', baseColor: (st) => C(st.body), thumbScale: .3, stageClass: 'tall fit-jersey', tiltX: 8, title: 'Jersey keychain', tile: '#7CCCF7',
   icon: '<path d="M8 3 3 6l2 4 2-1v12h10V9l2 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/>',
-  h1: 'Your name on your team’s jersey', lede: 'Pick your country, then add your name and number. Printed in the team colours.',
+  h1: 'Your name on your team’s jersey', lede: 'Pick your country or club, then add your name and number. Printed in the team colours.',
   from: tk(charm(PRICES.jersey)),
   nameField: { label: 'Name on the jersey', max: 12, placeholder: 'Type a name' },
   init: (name) => ({ name, num: '10', kit: 'argentina', ...Object.fromEntries(KIT_KEYS.map((k) => [k, KITS.argentina[k] || ''])) }),
@@ -1008,8 +1028,9 @@ const jersey = {
   options: (st) => `
     <label class="stack" style="gap:4px"><span class="group-title" style="margin:0">Number</span>
       <input class="input" data-bind="num" inputmode="numeric" maxlength="2" value="${esc(jerseyNum(st))}" placeholder="10" autocomplete="off" style="max-width:120px"></label>
-    <div><p class="group-title">Country</p>
-      <div class="kitgrid">${Object.entries(KITS).map(([v, k]) => `<button type="button" class="opt kit" aria-pressed="${st.kit === v}" data-set="kit" data-val="${v}">${jerseySVG({ kit: v, ...k }, 46, false)}<small>${k.label}</small></button>`).join('')}</div></div>
+    <div class="stack" style="gap:10px"><p class="group-title" style="margin:0">Team</p>
+      <div class="segpick" role="group" aria-label="National teams or clubs">${[['national', 'National teams'], ['club', 'Clubs']].map(([v, l]) => `<button type="button" data-set="group" data-val="${v}" aria-pressed="${jerseyGroup(st) === v}">${l}</button>`).join('')}</div>
+      <div class="kitgrid">${Object.entries(KITS).filter(([, k]) => !!k.club === (jerseyGroup(st) === 'club')).map(([v, k]) => `<button type="button" class="opt kit" aria-pressed="${st.kit === v}" data-set="kit" data-val="${v}">${jerseySVG({ kit: v, ...k }, 46, false)}<small>${k.label}</small></button>`).join('')}</div></div>
     <p class="small muted" style="margin:-4px 0 0">2 colours ${tk(charm(PRICES.jersey))} · 3–4 colours ${tk(charm(PRICES.jersey4))} · Argentina ${tk(charm(PRICES.jersey))}. This one has ${jerseyColors(st)} colours.</p>
     ${swatches('body', st.body, 'Shirt')}
     ${st.alt ? swatches('alt', st.alt, kitOf(st).pat === 'stripes' ? 'Stripes' : 'Panels') : ''}
@@ -1020,7 +1041,7 @@ const jersey = {
   label: (st) => `Jersey keychain · ${[jerseyName(st), jerseyNum(st)].filter(Boolean).join(' ')}`,
   spec: (st) => `${kitOf(st).label} jersey${kitChanged(st) ? ` (own colours: ${N(st.body)} shirt${st.alt ? ` · ${N(st.alt)} ${kitOf(st).pat === 'stripes' ? 'stripes' : 'panels'}` : ''} · ${N(st.trim)} trim · ${N(st.ink)} letters)` : ''}${jerseyNum(st) ? ` · number ${jerseyNum(st)}` : ''}`,
   check: (st) => (!jerseyName(st) && !jerseyNum(st) ? 'Type a name or a number for the jersey.' : ''),
-  facts: [['20', 'countries'], ['2–3 days', 'printing'], ['COD', 'bKash · Nagad']],
+  facts: [[String(Object.keys(KITS).length), 'teams'], ['2–3 days', 'printing'], ['COD', 'bKash · Nagad']],
 };
 
 export const PRODUCTS = { jersey, clicker, name: nameKey, plate, doriee, book, portrait, custom, bag, nfc };
