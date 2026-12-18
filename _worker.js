@@ -88,6 +88,20 @@ async function memo(request, env, json, path) {
     let r; try { r = await callScript(env, conf.scriptKey, { kind: 'invoice', phone, id, html: b.html }); } catch { r = null; }
     return r?.ok ? json({ url: r.url, name: r.name, folder: r.folder }) : json({ error: scriptError(r) }, 424);
   }
+  // "Save to Google Sheet": one row per order in the shop's sheet. Plain text and numbers only.
+  if (path === '/api/memo/sheet') {
+    if (!(await memoSession(secret, b.token))) return json({ error: 'Logged out. Log in again.' }, 401);
+    const r0 = b.row && typeof b.row === 'object' ? b.row : {};
+    const str = (v, n) => String(v ?? '').slice(0, n), num = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0);
+    const row = {
+      at: str(r0.at, 40), name: str(r0.name, 80), phone: String(r0.phone || '').replace(/\D/g, '').slice(-11), address: str(r0.address, 300),
+      count: num(r0.count), price: num(r0.price), cat: str(r0.cat, 12).replace(/[^a-z]/g, ''), outside: r0.outside === true,
+    };
+    if (!/^01\d{9}$/.test(row.phone)) return json({ error: 'Add the customer’s phone number (01XXXXXXXXX) first.' }, 400);
+    let r; try { r = await callScript(env, conf.scriptKey, { kind: 'invoice-row', ...row }); } catch { r = null; }
+    return r?.ok ? json({ row: r.row, updated: !!r.updated, url: r.url, category: String(r.category || '').slice(0, 40), missingCategory: !!r.missingCategory })
+      : json({ error: typeof r?.error === 'string' ? r.error.slice(0, 200) : scriptError(r) }, 424);
+  }
   return json({ error: 'Not found' }, 404);
 }
 // Customer photos (portrait and custom keychains) go through here to the Apps Script, which saves them in

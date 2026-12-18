@@ -15,7 +15,7 @@ function doPost(e) {
   try {
     const order = JSON.parse(e?.postData?.contents || '{}');
     if (order.kind === 'photo') return savePhoto_(order);
-    if (order.kind === 'memo-code' || order.kind === 'invoice') return memo_(order);
+    if (order.kind === 'memo-code' || order.kind === 'invoice' || order.kind === 'invoice-row') return memo_(order);
     if (![order.id, order.name, order.phone, order.address, order.items].every((value) => String(value || '').trim())) {
       return ContentService.createTextOutput('missing required order fields');
     }
@@ -173,6 +173,7 @@ function memo_(p) {
       + (setting ? 'If this was not you, ignore this email: nothing changes without this code.' : 'If you did not try to log in, someone knows the memo password: open a memo link and choose "Forgot password" to set a new one.'));
     return json_({ ok: true });
   }
+  if (p.kind === 'invoice-row') return invoiceRow_(p);
   // Invoice: HTML from the memo page → PDF in Invoice / <Mon yyyy>, named by the customer's phone number.
   const phone = String(p.phone || '').replace(/\D/g, '');
   let html = String(p.html || '');
@@ -189,6 +190,90 @@ function memo_(p) {
   const pdf = Utilities.newBlob(html, 'text/html', phone + '.html').getAs('application/pdf').setName(name);
   const file = folder.createFile(pdf);
   return json_({ ok: true, url: file.getUrl(), name: name, folder: INVOICE_FOLDER + ' / ' + month });
+}
+// "Save to Google Sheet" on the memo page: adds the order to the shop's "Sheet1" tab, the way it is filled in
+// by hand. Only these typed columns are filled, found by their headings in row 1:
+//   Date · Customer Name · Address · Contact Number · Quantity · category · Total price (Without Delivery)
+//   · Delivery Status ("pending" for a new order; left as it is when the same order is saved again) · delivery location.
+// Formula columns (realtime income, Steadfast, pending income, actual price) and any other column are never
+// written. No columns, headings, tabs, dropdowns or formatting are added or changed. "Order enquiries" is left alone.
+const INVOICE_SHEET = 'Sheet1';
+const key_ = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const INVOICE_COLS = {
+  date: (h) => h === 'date',
+  name: (h) => h === 'customername',
+  address: (h) => h === 'address',
+  phone: (h) => h === 'contactnumber',
+  count: (h) => h === 'quantity',
+  category: (h) => h === 'category',
+  price: (h) => h.indexOf('totalprice') === 0,
+  status: (h) => h === 'deliverystatus',
+  location: (h) => h === 'deliverylocation',
+};
+// The website's product → the words the category dropdown may use for it.
+const CATEGORY_NAMES = {
+  clicker: ['clicky', 'clicker'], custom: ['custom'], name: ['name', 'name keychain', 'namekeychain', 'name keyring'],
+  jersey: ['jersey', 'jersey keychain'], portrait: ['portrait'], doriee: ['doriee', 'dori'], book: ['photobook', 'photo book', 'book'],
+  plate: ['plate', 'number plate'], nfc: ['nfc'], bag: ['bag', 'bagpack', 'backpack'],
+};
+// Allowed values of a dropdown cell, or null if the cell has no dropdown.
+function dropdown_(cell) {
+  const rule = cell.getDataValidation();
+  if (!rule) return null;
+  const type = rule.getCriteriaType(), v = rule.getCriteriaValues();
+  if (type === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) return v[0].map(String);
+  if (type === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE) return [].concat(...v[0].getDisplayValues()).filter(String);
+  return null;
+}
+// A value for a dropdown cell, spelled the way the dropdown spells it; '' if the dropdown has no such choice.
+function pick_(cell, names) {
+  const list = dropdown_(cell);
+  if (!list) return names[0];
+  const hit = list.find((x) => names.some((n) => key_(n) === key_(x)));
+  return hit === undefined ? '' : hit;
+}
+function invoiceRow_(p) {
+  const phone = String(p.phone || '').replace(/\D/g, '');
+  if (!/^01\d{9}$/.test(phone)) return json_({ ok: false });
+  const book = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sheet = book.getSheetByName(INVOICE_SHEET) || book.getSheetByName('Sheet 1');
+  if (!sheet) return json_({ ok: false, error: 'There is no Sheet1 tab in the order spreadsheet.' });
+  const width = sheet.getLastColumn();
+  const heads = width ? sheet.getRange(1, 1, 1, width).getDisplayValues()[0] : [];
+  const cols = {};
+  Object.keys(INVOICE_COLS).forEach((f) => { const c = heads.findIndex((h) => INVOICE_COLS[f](key_(h))); if (c >= 0) cols[f] = c + 1; });
+  if (!cols.name || !cols.phone) return json_({ ok: false, error: 'Sheet1 needs its "Customer Name" and "Contact Number" headings in row 1.' });
+
+  // The order's date (Dhaka), as a plain date like the ones typed in the sheet.
+  const at = new Date(p.at), day = isNaN(at) ? new Date() : at;
+  const ymd = Utilities.formatDate(day, 'Asia/Dhaka', 'yyyy-MM-dd').split('-').map(Number);
+  const date = new Date(ymd[0], ymd[1] - 1, ymd[2]);
+
+  // Same customer number on the same date → that row is updated; else the first row with no customer filled in.
+  const last = Math.max(sheet.getLastRow(), 1), n = last - 1;
+  const read = (c) => (n > 0 && c ? sheet.getRange(2, c, n, 1).getDisplayValues().map((r) => String(r[0]).trim()) : []);
+  const names = read(cols.name), phones = read(cols.phone), addrs = read(cols.address), dates = cols.date && n > 0 ? sheet.getRange(2, cols.date, n, 1).getValues().map((r) => r[0]) : [];
+  const sameDay = (v) => v instanceof Date && v.getFullYear() === date.getFullYear() && v.getMonth() === date.getMonth() && v.getDate() === date.getDate();
+  let i = phones.findIndex((x, k) => x.replace(/\D/g, '').slice(-10) === phone.slice(-10) && (!cols.date || sameDay(dates[k])));
+  const updated = i >= 0;
+  if (!updated) i = names.findIndex((x, k) => !x && !phones[k] && !(addrs[k] || ''));
+  const row = i >= 0 ? i + 2 : last + 1;
+
+  const put = (f, v) => { if (cols[f] && v !== undefined) sheet.getRange(row, cols[f]).setValue(v); };
+  put('date', date);
+  put('name', safeCell_(p.name));
+  put('address', safeCell_(p.address));
+  put('phone', "'" + phone);
+  put('count', number_(p.count));
+  let category = '';
+  // A product the dropdown doesn't list yet leaves the category empty (not a wrong one) for the shop to pick.
+  if (cols.category) { category = pick_(sheet.getRange(row, cols.category), CATEGORY_NAMES[p.cat] || [String(p.cat || '')]); put('category', category); }
+  put('price', number_(p.price));
+  // A new order starts as "pending"; saving it again keeps whatever status the shop has set since.
+  if (cols.status && !updated) { const v = pick_(sheet.getRange(row, cols.status), ['pending']); if (v) put('status', v); }
+  if (cols.location) { const v = pick_(sheet.getRange(row, cols.location), p.outside ? ['outside', 'outside dhaka'] : ['dhaka', 'inside dhaka']); if (v) put('location', v); }
+  return json_({ ok: true, row, updated, category, missingCategory: !!cols.category && !category,
+    url: book.getUrl() + '#gid=' + sheet.getSheetId() + '&range=A' + row });
 }
 function folder_(parent, name) {
   const it = parent.getFoldersByName(name);

@@ -1,8 +1,8 @@
 // ── MEMO (invoice) page, opened from the "Memo" link in a WhatsApp order ──
 // Only the shop can open it: username + password (see _worker.js).
 // Every price is worked out again here from the items, so an edited link can't change what is charged.
-import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-90';
-import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-90';
+import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-95';
+import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-95';
 
 const API = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
 const SESSION = 'kd-memo-session';
@@ -91,7 +91,7 @@ export async function renderMemo($app, code, d) {
 
   // Pictures, the same as the bag shows: the customer's own photo for portrait and custom keychains, and
   // the item's live preview for everything else (the photobook shows its cover).
-  const snap = await import('./snap.js?v=20261215-90').catch(() => null);
+  const snap = await import('./snap.js?v=20261215-95').catch(() => null);
   await Promise.all(rows.map(async (r) => {
     const drive = ['portrait', 'custom'].includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
     if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; r.drive = drive; return; }
@@ -135,7 +135,8 @@ export async function renderMemo($app, code, d) {
     <div class="memo-actions">
       <button type="button" class="cta" data-memo="save">Save to Google Drive</button>
       <button type="button" class="opt" data-memo="print">Print / PDF</button>
-      <button type="button" class="opt" data-memo="img" style="grid-column:1/-1">Save as image</button>
+      <button type="button" class="opt" data-memo="img">Save as image</button>
+      <button type="button" class="opt" data-memo="sheet">Save to Google Sheet</button>
     </div>
     <div class="memo-out small" role="status"></div>
     <button type="button" class="opt" data-memo="logout" style="justify-self:start">Log out of memo</button>
@@ -220,6 +221,28 @@ export async function renderMemo($app, code, d) {
     } catch (e) {
       out.innerHTML = `<span class="error">${esc(e.message || 'Could not make the image. Use Print / PDF instead.')}</span>`;
     } finally { btn.disabled = false; btn.textContent = 'Save as image'; }
+  };
+  // One row in the shop's Google Sheet: what this memo shows, edits included. Saving again updates that row.
+  $app.querySelector('[data-memo=sheet]').onclick = async (ev) => {
+    const btn = ev.currentTarget, s = session();
+    if (!s) return login($app, () => renderMemo($app, code, d));
+    btn.disabled = true; btn.textContent = 'Saving…'; out.textContent = '';
+    try {
+      const t = info.t, by = {};
+      // The sheet's category: the product the most money is spent on in this order.
+      info.rows.forEach((r) => { by[r.p] = (by[r.p] || 0) + r.unit * r.q; });
+      const row = {
+        at: info.at.toISOString(), name: info.cust.name, phone: info.cust.phone, address: info.cust.address,
+        count: info.rows.reduce((a, r) => a + r.q, 0), price: t.total - t.fee, outside: info.cust.area === 'outside',
+        cat: Object.keys(by).sort((a, b) => by[b] - by[a])[0] || '',
+      };
+      const r = await post('/api/memo/sheet', { token: s.token, row });
+      out.innerHTML = `✓ ${r.updated ? 'Updated' : 'Added'} row ${esc(String(r.row || ''))} in <b>Sheet1</b>.${r.missingCategory ? ' Pick its <b>category</b> in the sheet: this product isn’t in the dropdown yet.' : ''} <a href="${esc(r.url || '#')}" target="_blank" rel="noopener">Open the sheet</a>`;
+      btn.textContent = 'Saved to Sheet';
+    } catch (e) {
+      if (/log in/i.test(e.message)) sessionStorage.removeItem(SESSION);
+      out.innerHTML = `<span class="error">${esc(e.message)}</span>`; btn.textContent = 'Save to Google Sheet';
+    } finally { btn.disabled = false; }
   };
   $app.querySelector('[data-memo=logout]').onclick = () => { sessionStorage.removeItem(SESSION); renderMemo($app, code, d); };
   $app.querySelector('[data-memo=save]').onclick = async (ev) => {
