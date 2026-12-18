@@ -1,8 +1,8 @@
 // ── MEMO (invoice) page, opened from the "Memo" link in a WhatsApp order ──
 // Only the shop can open it: username + password (see _worker.js).
 // Every price is worked out again here from the items, so an edited link can't change what is charged.
-import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-65';
-import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-65';
+import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-66';
+import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-66';
 
 const API = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
 const SESSION = 'kd-memo-session';
@@ -26,6 +26,30 @@ const CSS = `<style>
 @page{size:A4;margin:0}
 @media print{body *{visibility:hidden}.memo-paper,.memo-paper *{visibility:visible}.memo-paper{position:absolute;left:0;top:0;box-shadow:none;width:auto!important;height:auto!important}.memo-paper .a4{transform:none!important}}
 </style>`;
+
+// ── Custom order (shop only): opens a customer's order in the bag, to change it and send it again ──
+export async function openCustomOrder($app, code, d) {
+  if (!session()) return login($app, () => openCustomOrder($app, code, d), 'Custom order', 'Shop only. Log in to open this order in the bag.');
+  $app.innerHTML = `${CSS}<section class="memo-wrap"><p class="lede">Opening the order…</p></section>`;
+  let data = null;
+  const short = /^o-([A-Za-z0-9]{10})$/.exec(code);
+  try {
+    if (short) {
+      const r = await fetch(`${API}/api/order?c=${short[1]}&t=${encodeURIComponent(session().token)}`);
+      data = r.ok ? (await r.json()).data : null;
+      if (data && !data.c) { sessionStorage.removeItem(SESSION); return openCustomOrder($app, code, d); }
+    } else data = JSON.parse(d.unb64u(code));
+  } catch { data = null; }
+  const items = (Array.isArray(data?.items) ? data.items : []).filter((i) => i && Object.prototype.hasOwnProperty.call(PRODUCTS, i.p))
+    .map((i) => ({ p: i.p, s: d.cleanState(i.p, i.s), q: Math.max(1, Math.min(50, Math.floor(Number(i.q)) || 1)) }));
+  if (!items.length) {
+    $app.innerHTML = `${CSS}<section class="memo-wrap"><div class="memo-login"><h1>This order link is broken</h1><p class="lede">Ask the customer to send the order again.</p></div></section>`;
+    return;
+  }
+  const c = data.c && typeof data.c === 'object' ? data.c : {};
+  const clean = (v, n = 200) => String(v || '').replace(/[<>"`]/g, '').slice(0, n).trim();
+  d.loadIntoBag(items, { name: clean(c.n, 80), phone: clean(c.ph, 20), address: clean(c.a, 300), area: c.ar === 'outside' ? 'outside' : 'dhaka', note: clean(c.no, 200) }, clean(data.id, 30));
+}
 
 export async function renderMemo($app, code, d) {
   let data;
@@ -68,7 +92,7 @@ export async function renderMemo($app, code, d) {
 
   // Pictures: the customer's own photo when there is one, the flat print design for name / NFC / plate /
   // backpack keychains, and the product photo for the rest.
-  const flat = await import('./flat-design.js?v=20261215-65').catch(() => null);
+  const flat = await import('./flat-design.js?v=20261215-66').catch(() => null);
   await Promise.all(rows.map(async (r) => {
     const drive = d.PHOTO_PIDS.includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
     if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; return; }
@@ -199,8 +223,8 @@ export async function renderMemo($app, code, d) {
 }
 
 // Log in with the shop's username and password.
-function login($app, done) {
-  const f = box($app, `<h1>Keydify memo</h1><p class="small muted" style="margin:0">Shop only. Log in to see and save this invoice.</p>
+function login($app, done, title = 'Keydify memo', lede = 'Shop only. Log in to see and save this invoice.') {
+  const f = box($app, `<h1>${esc(title)}</h1><p class="small muted" style="margin:0">${esc(lede)}</p>
     <label class="stack" style="gap:4px"><span class="label">Username</span><input class="input" name="username" autocomplete="username" autocapitalize="none" required></label>
     <label class="stack" style="gap:4px"><span class="label">Password</span><input class="input" name="password" type="password" autocomplete="current-password" required></label>
     <button class="cta" type="submit">Log in</button>`);

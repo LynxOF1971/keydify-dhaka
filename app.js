@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-65';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-65';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-66';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-66';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -663,6 +663,21 @@ function logToSheet(row) {
     fetch(SHOP.orderSheet, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body }).catch(() => {});
   } catch { /* the WhatsApp message still has the full order */ }
 }
+// Shop only (after the memo login): put a customer's order in the bag, with their delivery details,
+// so the shop can add or remove items and send the order again.
+function loadIntoBag(items, cust, orderId) {
+  if (cart.length && !confirm(`Replace the ${cartCount()} item${cartCount() === 1 ? '' : 's'} in your bag with ${orderId || 'this order'}?`)) { history.back(); return; }
+  cart = items.map(({ p: pid, s, q }) => {
+    const p = PRODUCTS[pid], st = { ...p.init(s.name || ''), ...s, photos: [] };
+    const ids = (s.photoIds || []).filter((x) => DRIVE_ID.test(x));
+    return { uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), pid, st, label: p.label(st), spec: p.spec(st), unit: p.price(st), qty: q,
+      ...(ids.length ? { up: ids.map((id) => ({ id, url: `https://drive.google.com/file/d/${id}/view` })) } : {}) };
+  });
+  saveCart();
+  form = { ...form, ...cust }; store.set('ly-customer', form); formTried = false;
+  toast(`${orderId || 'Order'} is in the bag`);
+  location.hash = '#/bag';
+}
 const waLink = (text) => `https://wa.me/${SHOP.whatsapp}?text=${encodeURIComponent(text)}`;
 // On phones, a tap opens the WhatsApp app itself (whatsapp:// link); if nothing takes it within a moment
 // (no app), the normal wa.me web link opens instead. Computers use the wa.me link as usual.
@@ -739,7 +754,7 @@ function renderView(code, preset, memoCode) {
         ${JPG_ITEMS.includes(i.p) ? jpgCard(n, st, i.p) : ''}
       </section>`;
     }).join('')}
-    ${data.c || data.hasC ? `<section class="pad" style="margin-top:22px"><a class="cta wide" href="#/m/${memoCode || code}" style="background:#121212;color:#fff;border-color:#121212">🧾 Open memo (invoice) · shop only</a></section>` : ''}
+    ${data.c || data.hasC ? `<section class="pad" style="margin-top:22px"><a class="cta wide" href="#/c/${memoCode || code}" style="margin-bottom:10px">🛠 Custom order · shop only</a></section><section class="pad"><a class="cta wide" href="#/m/${memoCode || code}" style="background:#121212;color:#fff;border-color:#121212">🧾 Open memo (invoice) · shop only</a></section>` : ''}
     <div style="height:24px"></div>`;
   $app.querySelectorAll('[data-jpg]').forEach((b) => b.addEventListener('click', () => saveJPG(b, items[+b.dataset.n], data.id)));
   // Drive needs a moment to make the preview of a just-uploaded photo, so a failed one is tried again.
@@ -757,7 +772,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-65');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-66');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -800,6 +815,8 @@ function parse() {
   if (o) return { name: 'short', code: o[1] };
   const v = h.match(/^v\/([\w-]+)/);
   if (v) return { name: 'view', code: v[1] };
+  const co = h.match(/^c\/([\w-]+)/);
+  if (co) return { name: 'custom', code: co[1] };
   const mm = h.match(/^m\/([\w-]+)/);
   if (mm) return { name: 'memo', code: mm[1] };
   return { name: 'home' };
@@ -813,7 +830,8 @@ function render() {
   else if (route.name === 'bag') { renderBag(); checkUpdate(); }
   else if (route.name === 'view') renderView(route.code);
   else if (route.name === 'short') renderShort(route.code);
-  else if (route.name === 'memo') import('./memo.js?v=20261215-65').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'custom') import('./memo.js?v=20261215-66').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-66').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);
