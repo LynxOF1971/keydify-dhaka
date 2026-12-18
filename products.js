@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-66';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-67';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -191,6 +191,8 @@ const HAS_BN = /[\u0980-\u09FF]/, HAS_EN = /[A-Za-z]/;
 // Symbols on a name keychain: up to NAME_SYMBOLS in all, each before or after the name.
 // Older orders saved one symbol as `sym` + `symPos`, so those are read too.
 const NAME_SYMBOLS = 4;
+// A symbol box is one font size tall, so its drawing comes out about as tall as a capital letter.
+const SYM_EM = 1;
 // Symbols picked on the name keychain page.
 const pickedSyms = (st) => {
   const ok = (l) => (Array.isArray(l) ? l : []).filter((c) => SYMBOLS[c]);
@@ -493,7 +495,7 @@ const nfc = {
     const sh = SHAPES[st.shape], a = C(st.tag), b = C(st.ink), raw = plainName(st.name) || (symCount(st) ? '' : 'Jisan');
     // Symbols from the name sit before and after it, each about as wide as two letters (same as the name keychain).
     const syms = symsOf(st), fitText = raw + 'MM'.repeat(symCount(st));
-    const withSyms = (size, ink) => { const one = (c) => `<span style="display:inline-flex;vertical-align:middle;margin:0 ${Math.round(size * .12)}px">${symSVG(c, ink, a, Math.round(size * .85))}</span>`;
+    const withSyms = (size, ink) => { const one = (c) => `<span style="display:inline-flex;vertical-align:middle;margin:0 ${Math.round(size * .12)}px">${symSVG(c, ink, a, Math.round(size * SYM_EM))}</span>`;
       return syms.start.map(one).join('') + esc(raw) + syms.end.map(one).join(''); };
     const tapped = nfcPhone(st, raw);
     if (st.shape === 'tag') {
@@ -621,7 +623,7 @@ const nameKey = {
     const fitText = raw + 'MM'.repeat(syms.start.length + syms.end.length);
     const line = (size, ink, under) => syms.start.map((c, k) => one(c, size, ink, under, symCol(st, 'start', k))).join('') + esc(raw) + syms.end.map((c, k) => one(c, size, ink, under, symCol(st, 'end', k))).join('');
     const one = (sym, size, ink, under, col) => {
-      const px = Math.round(size * .85), w = (size * .34 / px) * 24;
+      const px = Math.round(size * SYM_EM), w = (size * .34 / px) * 24;
       // The base under the symbol is the symbol grown outwards, like the stroke under the letters.
       const id = `sdil${Math.random().toString(36).slice(2, 8)}`;
       const art = under

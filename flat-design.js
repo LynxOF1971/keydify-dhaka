@@ -3,7 +3,7 @@
 // Loaded only when someone presses "Download JPG" on the order design page.
 import * as hb from './vendor/hb.js';
 import Clip from './vendor/clipper.js';
-import { KIT } from './products.js?v=20261215-66';
+import { KIT } from './products.js?v=20261215-67';
 
 const { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf, plainName } = KIT;
 
@@ -207,9 +207,9 @@ function sturdy(p) {
 const reversed = (paths, w) => paths.map((p) => p.map(({ X, Y }) => ({ X: Math.round(w * K) - X, Y })).reverse());
 
 // The name with its symbols before and after it. Same placement as the preview: each symbol is a box
-// .85 em wide with .12 em either side, centred on the line.
+// 1 em wide (as tall as a capital letter once drawn) with .12 em either side, centred on the line.
 function symParts(polys, size, syms) {
-  const text = place(polys, size), S = size * .85, gap = size * .12, y = -.37 * size - S / 2, parts = [];
+  const text = place(polys, size), S = size * 1, gap = size * .12, y = -.37 * size - S / 2, parts = [];
   const n = syms.start.length;
   syms.start.slice().reverse().forEach((c, k) => parts.push({ side: 'start', k: n - 1 - k, paths: symbol(c, -gap - S - k * (S + 2 * gap), y, S) }));
   syms.end.forEach((c, k) => parts.push({ side: 'end', k, paths: symbol(c, polys.advance * size + gap + k * (S + 2 * gap), y, S) }));
