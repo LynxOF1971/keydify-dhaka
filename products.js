@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-96';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-97';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────

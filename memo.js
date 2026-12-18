@@ -1,8 +1,8 @@
 // ── MEMO (invoice) page, opened from the "Memo" link in a WhatsApp order ──
 // Only the shop can open it: username + password (see _worker.js).
 // Every price is worked out again here from the items, so an edited link can't change what is charged.
-import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-96';
-import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-96';
+import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-97';
+import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-97';
 
 const API = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
 const SESSION = 'kd-memo-session';
@@ -91,7 +91,7 @@ export async function renderMemo($app, code, d) {
 
   // Pictures, the same as the bag shows: the customer's own photo for portrait and custom keychains, and
   // the item's live preview for everything else (the photobook shows its cover).
-  const snap = await import('./snap.js?v=20261215-96').catch(() => null);
+  const snap = await import('./snap.js?v=20261215-97').catch(() => null);
   await Promise.all(rows.map(async (r) => {
     const drive = ['portrait', 'custom'].includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
     if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; r.drive = drive; return; }

@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-96';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-96';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-97';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-97';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -774,7 +774,7 @@ async function saveJPG(btn, item, orderId) {
   try {
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     // The jersey draws its own picture (products.js); the rest come from flat-design.js.
-    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-96')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
+    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-97')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
     const a = Object.assign(document.createElement('a'), { href: url, download: file });
     document.body.append(a); a.click(); a.remove();
@@ -830,9 +830,10 @@ function render() {
   else if (route.name === 'bag') { renderBag(); checkUpdate(); }
   else if (route.name === 'view') renderView(route.code);
   else if (route.name === 'short') renderShort(route.code);
-  else if (route.name === 'custom') import('./memo.js?v=20261215-96').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
-  else if (route.name === 'memo') import('./memo.js?v=20261215-96').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'custom') import('./memo.js?v=20261215-97').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-97').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
+  if (route.name === 'custom' || route.name === 'memo') checkUpdate(true);
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);
   document.title = route.name === 'product' ? `${PRODUCTS[route.pid].title} · ${SHOP.name}` : `${SHOP.name} · Custom 3D-printed keyrings`;
@@ -1093,13 +1094,17 @@ watchCards();
 
 // An old tab (opened before an update) reloads itself when the customer comes back to it, so it never sends
 // an order with old code. The bag and the delivery form are saved, so nothing is lost.
-async function checkUpdate() {
+// opening: a memo or custom-order link was just opened (nothing edited yet), so it may reload too. While a memo
+// is open it doesn't, so its edits aren't lost. It reloads at most once for each new version, so it can't loop.
+async function checkUpdate(opening = false) {
   const MY_VER = new URL(import.meta.url).searchParams.get('v');
-  if (!MY_VER || placing || document.querySelector('.sending') || route?.name === 'memo') return;
+  if (!MY_VER || placing || document.querySelector('.sending') || (route?.name === 'memo' && !opening)) return;
   try {
     const html = await (await fetch(`${location.pathname}?u=${Date.now()}`, { cache: 'no-store' })).text();
     const live = /app\.js\?v=([\w-]+)/.exec(html)?.[1];
-    if (live && live !== MY_VER && !placing) location.reload();
+    if (!live || live === MY_VER || placing || sessionStorage.getItem('kd-reloaded') === live) return;
+    sessionStorage.setItem('kd-reloaded', live);
+    location.reload();
   } catch { /* offline: try again later */ }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
