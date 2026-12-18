@@ -1,7 +1,7 @@
 // A picture of an item exactly as the bag shows it: the same preview HTML, the site's CSS and the fonts it
 // uses, drawn through an SVG into a PNG. The memo uses these so its items match the bag, on screen, in the
 // saved image and in the Drive PDF.
-import { PRODUCTS } from './products.js?v=20261215-95';
+import { PRODUCTS } from './products.js?v=20261215-96';
 
 const dataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
 const fetchData = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(dataUrl);

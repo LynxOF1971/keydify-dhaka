@@ -1,8 +1,8 @@
 // ── MEMO (invoice) page, opened from the "Memo" link in a WhatsApp order ──
 // Only the shop can open it: username + password (see _worker.js).
 // Every price is worked out again here from the items, so an edited link can't change what is charged.
-import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-95';
-import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-95';
+import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-96';
+import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-96';
 
 const API = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
 const SESSION = 'kd-memo-session';
@@ -19,7 +19,7 @@ const CSS = `<style>
 .memo-wrap{padding:8px 16px 40px;display:flex;flex-direction:column;gap:14px}
 .memo-login{background:#fff;border-radius:22px;padding:26px 20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgba(20,20,20,.06);margin-top:16px}
 .memo-login h1{font-size:26px;margin:0}
-.memo-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.memo-actions button{font-size:15px;white-space:nowrap}
+.memo-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.memo-actions button{font-size:15px;min-width:0;white-space:normal;line-height:1.2;padding-left:8px;padding-right:8px}
 .memo-paper{background:#fff;overflow:hidden;box-shadow:0 14px 40px rgba(20,20,20,.12);border-radius:4px;align-self:center}
 .memo-out a{word-break:break-all}
 @page{size:A4;margin:0}
@@ -91,7 +91,7 @@ export async function renderMemo($app, code, d) {
 
   // Pictures, the same as the bag shows: the customer's own photo for portrait and custom keychains, and
   // the item's live preview for everything else (the photobook shows its cover).
-  const snap = await import('./snap.js?v=20261215-95').catch(() => null);
+  const snap = await import('./snap.js?v=20261215-96').catch(() => null);
   await Promise.all(rows.map(async (r) => {
     const drive = ['portrait', 'custom'].includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
     if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; r.drive = drive; return; }
@@ -136,7 +136,7 @@ export async function renderMemo($app, code, d) {
       <button type="button" class="cta" data-memo="save">Save to Google Drive</button>
       <button type="button" class="opt" data-memo="print">Print / PDF</button>
       <button type="button" class="opt" data-memo="img">Save as image</button>
-      <button type="button" class="opt" data-memo="sheet">Save to Google Sheet</button>
+      <button type="button" class="opt" data-memo="sheet">Save to Sheet</button>
     </div>
     <div class="memo-out small" role="status"></div>
     <button type="button" class="opt" data-memo="logout" style="justify-self:start">Log out of memo</button>
@@ -241,7 +241,7 @@ export async function renderMemo($app, code, d) {
       btn.textContent = 'Saved to Sheet';
     } catch (e) {
       if (/log in/i.test(e.message)) sessionStorage.removeItem(SESSION);
-      out.innerHTML = `<span class="error">${esc(e.message)}</span>`; btn.textContent = 'Save to Google Sheet';
+      out.innerHTML = `<span class="error">${esc(e.message)}</span>`; btn.textContent = 'Save to Sheet';
     } finally { btn.disabled = false; }
   };
   $app.querySelector('[data-memo=logout]').onclick = () => { sessionStorage.removeItem(SESSION); renderMemo($app, code, d); };

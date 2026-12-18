@@ -29,6 +29,8 @@ function doPost(e) {
     return ContentService.createTextOutput('ok');
   } catch (err) {
     console.error(err);
+    // The memo page's "Save to Sheet" shows this, so the shop sees what went wrong.
+    if (String(e?.postData?.contents || '').indexOf('"invoice-row"') >= 0) return json_({ ok: false, error: 'Google Sheet error: ' + String(err && err.message || err).slice(0, 150) });
     return ContentService.createTextOutput('error');
   } finally {
     lock.releaseLock();
