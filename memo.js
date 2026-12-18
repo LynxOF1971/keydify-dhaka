@@ -1,8 +1,8 @@
 // ── MEMO (invoice) page, opened from the "Memo" link in a WhatsApp order ──
 // Only the shop can open it: username + password (see _worker.js).
 // Every price is worked out again here from the items, so an edited link can't change what is charged.
-import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-87';
-import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-87';
+import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-88';
+import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-88';
 
 const API = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
 const SESSION = 'kd-memo-session';
@@ -91,7 +91,7 @@ export async function renderMemo($app, code, d) {
 
   // Pictures, the same as the bag shows: the customer's own photo for portrait and custom keychains, and
   // the item's live preview for everything else (the photobook shows its cover).
-  const snap = await import('./snap.js?v=20261215-87').catch(() => null);
+  const snap = await import('./snap.js?v=20261215-88').catch(() => null);
   await Promise.all(rows.map(async (r) => {
     const drive = ['portrait', 'custom'].includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
     if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; r.drive = drive; return; }
@@ -332,7 +332,10 @@ function memoHTML({ id, at, cust, rows, t, isMember, logo, extraLabel, paid }, p
           ${t.bigOff ? `<tr><td style="padding:1px 0">Loyal membership discount</td><td style="text-align:right">${m(t.bigOff)}</td></tr>` : ''}
           ${t.round ? `<tr><td style="padding:1px 0">Rounded off</td><td style="text-align:right">${m(t.round)}</td></tr>` : ''}
           ${t.extra ? `<tr><td style="padding:1px 0">${esc(extraLabel || 'Extra discount')}</td><td style="text-align:right">${m(t.extra)}</td></tr>` : ''}
-          <tr><td style="padding:5px 0 0;font-size:14px;font-weight:800;border-top:1px solid rgba(18,18,18,.2)">You saved</td><td style="padding:5px 0 0;text-align:right;font-size:14px;font-weight:800;border-top:1px solid rgba(18,18,18,.2)">${m(t.saved)} (${Math.round(t.saved * 100 / (t.total + t.saved))}%)</td></tr>
+          <tr><td colspan="2" style="padding:8px 0 0;border-top:1px solid rgba(18,18,18,.2)">
+            <div style="font-size:11px;letter-spacing:2px;font-weight:700">YOU SAVED</div>
+            <div style="margin-top:2px;white-space:nowrap"><span style="font-size:28px;font-weight:800;line-height:1.1">${m(t.saved)}</span>
+              <span style="display:inline-block;vertical-align:middle;margin:-4px 0 0 8px;padding:3px 10px;border-radius:20px;background:#121212;color:#fff;font-size:12px;font-weight:800">${Math.round(t.saved * 100 / (t.total + t.saved))}% OFF</span></div></td></tr>
         </table></div>` : ''}</div></td><td style="border-top:1px solid ${ink};padding-top:10px;vertical-align:top">
     <table width="100%" cellpadding="0" cellspacing="0">
       ${sumRow(`Items subtotal (${t.count} item${t.count === 1 ? '' : 's'})`, m(t.sub), ink, true)}
