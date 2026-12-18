@@ -1,8 +1,8 @@
 // ── MEMO (invoice) page, opened from the "Memo" link in a WhatsApp order ──
 // Only the shop can open it: username + password (see _worker.js).
 // Every price is worked out again here from the items, so an edited link can't change what is charged.
-import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-82';
-import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-82';
+import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-85';
+import { PRODUCTS, CARD_IMG, esc, tk, jerseyJPG } from './products.js?v=20261215-85';
 
 const API = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
 const SESSION = 'kd-memo-session';
@@ -92,10 +92,11 @@ export async function renderMemo($app, code, d) {
 
   // Pictures: the customer's own photo when there is one, the flat print design for name / NFC / plate /
   // backpack keychains, and the product photo for the rest.
-  const flat = await import('./flat-design.js?v=20261215-82').catch(() => null);
+  const flat = await import('./flat-design.js?v=20261215-85').catch(() => null);
   await Promise.all(rows.map(async (r) => {
     const drive = d.PHOTO_PIDS.includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
     if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; return; }
+    if (r.p === 'jersey') { try { r.img = await dataUrl((await jerseyJPG(r.st)).blob); r.pdfImg = r.img; r.fit = 'contain'; return; } catch { /* falls back to the product photo */ } }
     if (JPG_ITEMS.includes(r.p) && flat) { try { const j = await flat.flatJPG(r.p, r.st, 'front'); r.img = await dataUrl(j.blob); r.pdfImg = r.img; r.fit = 'contain'; return; } catch { /* falls back to the product photo */ } }
     r.img = CARD_IMG[r.p] || ''; r.pdfImg = await dataUrl(await (await fetch(r.img)).blob()).catch(() => '');
   }));
@@ -136,6 +137,7 @@ export async function renderMemo($app, code, d) {
     <div class="memo-actions">
       <button type="button" class="cta" data-memo="save">Save to Google Drive</button>
       <button type="button" class="opt" data-memo="print">Print / PDF</button>
+      <button type="button" class="opt" data-memo="img" style="grid-column:1/-1">Save as image</button>
     </div>
     <div class="memo-out small" role="status"></div>
     <button type="button" class="opt" data-memo="logout" style="justify-self:start">Log out of memo</button>
@@ -205,6 +207,22 @@ export async function renderMemo($app, code, d) {
   $app.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => { advBox.hidden = info.paid; advBox.style.display = info.paid ? 'none' : 'flex'; }));
   $app.querySelector('[data-memo=edit]').onclick = (ev) => { editForm(); ed.hidden = false; ev.currentTarget.style.display = 'none'; ed.scrollIntoView({ behavior: 'smooth' }); };
   $app.querySelector('[data-memo=print]').onclick = () => print();
+  $app.querySelector('[data-memo=img]').onclick = async (ev) => {
+    const btn = ev.currentTarget; btn.disabled = true; btn.textContent = 'Making the image…'; out.textContent = '';
+    try {
+      const blob = await memoImage(info), file = `${(id || 'invoice').replace(/[^\w-]+/g, '-')}-${(info.cust.phone || '').replace(/\D/g, '') || 'customer'}-${info.paid ? 'paid' : 'invoice'}.png`;
+      const f = new File([blob], file, { type: 'image/png' });
+      // Phones get the share menu (WhatsApp, Gallery…); computers download the file.
+      if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) {
+        try { await navigator.share({ files: [f], title: file }); out.textContent = '✓ Image ready.'; return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      const url = URL.createObjectURL(blob), a = Object.assign(document.createElement('a'), { href: url, download: file });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+      out.innerHTML = `✓ Saved <b>${esc(file)}</b>.`;
+    } catch (e) {
+      out.innerHTML = `<span class="error">${esc(e.message || 'Could not make the image. Use Print / PDF instead.')}</span>`;
+    } finally { btn.disabled = false; btn.textContent = 'Save as image'; }
+  };
   $app.querySelector('[data-memo=logout]').onclick = () => { sessionStorage.removeItem(SESSION); renderMemo($app, code, d); };
   $app.querySelector('[data-memo=save]').onclick = async (ev) => {
     const btn = ev.currentTarget, s = session();
@@ -241,6 +259,34 @@ function login($app, done, title = 'Keydify memo', lede = 'Shop only. Log in to 
 const box = ($app, html) => { $app.innerHTML = `${CSS}<section class="memo-wrap"><form class="memo-login" autocomplete="on">${html}<p class="error" data-err style="margin:0"></p></form></section>`; return $app.querySelector('form'); };
 const busy = (btn, text) => { const old = btn.textContent; btn.disabled = true; btn.textContent = text; return () => { btn.disabled = false; btn.textContent = old; }; };
 
+// The memo as a PNG: the same A4 HTML drawn through an SVG at twice the size. Every picture in it has to be
+// inside the HTML (a data URL), so photos from Drive that can't be read fall back to the product photo.
+async function memoImage(info) {
+  const inline = async (src, p) => {
+    if (!src || src.startsWith('data:')) return src;
+    try { const r = await fetch(src, { mode: 'cors' }); if (!r.ok) throw 0; return await dataUrl(await r.blob()); }
+    catch { return CARD_IMG[p] ? dataUrl(await (await fetch(CARD_IMG[p])).blob()).catch(() => '') : ''; }
+  };
+  const rows = await Promise.all(info.rows.map(async (r) => ({ ...r, img: await inline(r.img, r.p) })));
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-10000px;top:0';
+  holder.innerHTML = memoHTML({ ...info, rows }, false);
+  document.body.append(holder);
+  const page = holder.firstElementChild, W = page.offsetWidth, H = page.offsetHeight;
+  const xhtml = new XMLSerializer().serializeToString(page);
+  holder.remove();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * 2}" height="${H * 2}" viewBox="0 0 ${W} ${H}"><foreignObject width="${W}" height="${H}">${xhtml}</foreignObject></svg>`;
+  // A data: URL, not a blob: one, so the browser lets the drawn canvas be saved.
+  const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  {
+    const img = new Image(); img.src = url; await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: W * 2, height: H * 2 }), g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
+    const blob = await new Promise((done) => c.toBlob(done, 'image/png'));
+    if (!blob) throw new Error('Could not make the image. Use Print / PDF instead.');
+    return blob;
+  }
+}
 const dataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
 
 // The memo itself. Tables and inline styles only, so the same HTML looks right on screen and in the
