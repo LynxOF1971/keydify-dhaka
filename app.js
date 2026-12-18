@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-67';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-67';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-82';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-82';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -762,7 +762,7 @@ function renderView(code, preset, memoCode) {
     im.addEventListener('error', () => { if (tries++ < 6) setTimeout(() => { im.src = im.src.replace(/&r=\d+$/, '') + '&r=' + tries; }, 4000); }); });
 }
 // Flat print picture for name, NFC, number plate and backpack keychains (see flat-design.js).
-const JPG_ITEMS = ['name', 'nfc', 'plate', 'bag'];
+const JPG_ITEMS = ['name', 'nfc', 'plate', 'bag', 'jersey'];
 const hasBack = (pid, st) => pid === 'plate' ? st.back && (st.phone || '').trim() : st.backOn && (st.backText || '').trim();
 const jpgCard = (n, st, pid) => `<div class="card jpg-card" style="margin-top:0">
     <button type="button" class="cta" data-jpg="front" data-n="${n}">Download JPG</button>
@@ -772,9 +772,9 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-67');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
-    const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
+    // The jersey draws its own picture (products.js); the rest come from flat-design.js.
+    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-82')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
     const a = Object.assign(document.createElement('a'), { href: url, download: file });
     document.body.append(a); a.click(); a.remove();
@@ -830,8 +830,8 @@ function render() {
   else if (route.name === 'bag') { renderBag(); checkUpdate(); }
   else if (route.name === 'view') renderView(route.code);
   else if (route.name === 'short') renderShort(route.code);
-  else if (route.name === 'custom') import('./memo.js?v=20261215-67').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
-  else if (route.name === 'memo') import('./memo.js?v=20261215-67').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'custom') import('./memo.js?v=20261215-82').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-82').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);

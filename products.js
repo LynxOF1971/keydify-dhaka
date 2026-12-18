@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-67';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-82';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -897,7 +897,133 @@ const custom = {
   facts: [['Your idea', 'we design it'], [tk(PRICES.custom), 'fixed price'], ['COD', 'bKash · Nagad']],
 };
 
-export const PRODUCTS = { clicker, name: nameKey, plate, doriee, book, portrait, custom, bag, nfc };
+// ── 10. JERSEY KEYCHAIN ───────────────────────────────────
+// A football shirt seen from the back, with a name and number, in a country's colours. Plain colours,
+// stripes and panels only: no badges or logos. body = shirt, alt = stripes or panels, trim = collar and
+// cuffs (trim2 = a second cuff band), ink = name and number.
+const KITS = {
+  argentina: { label: 'Argentina', body: 'white', alt: 'sky', trim: 'black', ink: 'black', pat: 'stripes' },
+  brazil: { label: 'Brazil', body: 'yellow', trim: 'green', ink: 'green' },
+  portugal: { label: 'Portugal', body: 'red', alt: 'green', trim: 'green', ink: 'white', pat: 'diag' },
+  spain: { label: 'Spain', body: 'red', alt: 'yellow', trim: 'yellow', ink: 'yellow', pat: 'shoulder' },
+  france: { label: 'France', body: 'navy', trim: 'white', trim2: 'red', ink: 'white' },
+  england: { label: 'England', body: 'white', trim: 'navy', ink: 'navy', hem: true },
+  norway: { label: 'Norway', body: 'red', alt: 'navy', trim: 'red', ink: 'white', pat: 'sleeves' },
+  germany: { label: 'Germany', body: 'white', trim: 'black', ink: 'black' },
+  italy: { label: 'Italy', body: 'blue', trim: 'white', ink: 'white' },
+  netherlands: { label: 'Netherlands', body: 'orange', trim: 'black', ink: 'black' },
+  belgium: { label: 'Belgium', body: 'red', trim: 'black', ink: 'yellow' },
+  croatia: { label: 'Croatia', body: 'white', alt: 'red', trim: 'red', ink: 'navy', pat: 'checks' },
+  bangladesh: { label: 'Bangladesh', body: 'green', trim: 'red', ink: 'white' },
+  japan: { label: 'Japan', body: 'blue', trim: 'white', ink: 'white' },
+  mexico: { label: 'Mexico', body: 'green', trim: 'white', ink: 'white' },
+  usa: { label: 'USA', body: 'white', trim: 'navy', trim2: 'red', ink: 'navy' },
+  uruguay: { label: 'Uruguay', body: 'sky', trim: 'black', ink: 'black' },
+  colombia: { label: 'Colombia', body: 'yellow', trim: 'navy', ink: 'navy' },
+  morocco: { label: 'Morocco', body: 'red', trim: 'green', ink: 'white' },
+  saudi: { label: 'Saudi Arabia', body: 'white', trim: 'green', ink: 'green' },
+};
+const KIT_KEYS = ['body', 'alt', 'trim', 'trim2', 'ink'];
+const kitOf = (st) => KITS[st.kit] || KITS.argentina;
+// Has the customer changed any colour from the country's own?
+const kitChanged = (st) => KIT_KEYS.some((k) => (st[k] || '') !== (kitOf(st)[k] || ''));
+// Filament colours the jersey uses: 2 colours is the base price, 3 or 4 cost more. The Argentina jersey in its
+// own colours (white, sky blue, black) is the exception and stays at the base price.
+const jerseyColors = (st) => new Set([st.body, st.alt, st.trim, st.trim2, st.ink].filter(Boolean)).size;
+const jerseyPrice = (st) => (jerseyColors(st) <= 2 || (st.kit === 'argentina' && !kitChanged(st)) ? PRICES.jersey : PRICES.jersey4);
+const jerseyNum = (st) => String(st.num ?? '').replace(/\D/g, '').slice(0, 2);
+const jerseyName = (st) => plainName(st.name).toUpperCase();
+// Shapes traced from the shop's print file (MASUM-10-90mm.3mf: 88.6 × 90 mm), on a 200-wide grid with y going down.
+// SHIRT is the base outline and HOLE the ring hole; STRIPES, SLEEVES, COLLAR and CUFFS are the coloured parts.
+const JS = {
+  SHIRT: 'M107.7 1.6L105.1 0.5L103.9 0.3L100.6 0L97.5 0.4L95.9 0.8L93 1.9L91.8 2.7L89.8 4.4L87.5 7.5L85.6 11.6L83.6 17.5L82.3 19.5L78.8 21.2L71.4 25.6L55.1 31.1L46.4 34.7L41.4 37.3L37.4 40L34.3 42.7L30.3 47.2L22.8 56.4L18 62.7L10.9 72.4L2.9 84L0.8 87L0.1 88.9L0 89.8L0.2 90.6L1.2 92L27.7 112.4L29 113.1L30.6 113.1L32 112.4L36.4 107.1L41.5 101.6L39.6 117L37.2 133.8L33.2 159.6L28.9 183.6L29 186.2L29.7 187.7L31.3 189.1L38.6 192.6L43.9 194.8L49.3 196.6L54.8 198.2L60.4 199.5L67 200.8L73.8 201.7L80.6 202.4L88.5 202.9L96.6 203.1L105.5 203.1L113.4 202.8L125.3 201.9L132.2 201L138 200L144.7 198.6L150.3 197.1L155.8 195.4L161.1 193.3L168.7 189.8L170.7 188.6L171.7 187.6L172.3 186.5L172.6 185.2L172.5 183.9L168.7 163.9L165 141.7L161.6 119.6L159.3 101.6L169.6 112.2L170.8 113L172 113L173.3 112.3L198.1 92.5L199.4 91.2L200 89.9L199.9 88.6L199.4 87.4L185.9 68.6L172.1 49.9L166.8 43L164.9 41.2L160.7 37.9L154.7 34.6L146.9 31.5L130 25.6L121.5 20.4L119.7 19.6L118.4 19.3L115.6 11.7L113.1 6.8L111.3 4.4L110.2 3.3Z',
+  HOLE: 'M104.1 8.4L102.8 7.8L101.4 7.6L99.9 7.6L98.5 7.9L97.2 8.5L96 9.3L95.1 10.3L94.3 11.5L93.8 12.9L93.5 14.3L93.5 15.7L93.8 17.1L94.4 18.4L95.2 19.6L96.3 20.6L97.5 21.4L98.8 21.9L100.2 22.1L101.6 22.1L103 21.8L104.3 21.2L105.5 20.4L106.5 19.4L107.3 18.2L107.8 16.8L108.1 15.4L108 14L107.7 12.6L107.1 11.3L106.3 10.1L105.3 9.1Z',
+  STRIPES: 'M34.8 42.2L38.7 39L44.3 35.7L50.6 32.9L62.4 28.6L60.9 199.6L52 197.5L46.6 195.7L41.2 193.7L36.9 191.8L31.3 189.1L29.7 187.7L29 186.2L28.9 183.6L33.2 159.6L37.2 133.8L40.6 109L41.5 101.6L41.3 101.9L42.1 99.5L41.7 84.5L40.9 73.5L39.4 62.4L37.4 52ZM160.2 102.4L159.3 101.6L161.6 119.6L163.2 130.4L168.7 163.9L172.5 183.9L172.5 185.8L171.7 187.6L169.8 189.2L161.1 193.3L155.8 195.4L150.3 197.1L140.3 199.6L138.8 28.7L150.9 33L157.8 36.2L162.9 39.5L166.3 42.5L164.3 50.1L162.8 57.2L160.7 70.2L159.6 83.2L159.2 99.5ZM113.4 202.8L115.1 202.7L113.9 35.6L87 35.6L86.3 202.8L88.5 202.9L101.6 203.1Z',
+  SLEEVES: 'M162.3 59.8L164 51.4L166.3 42.5L172.1 49.9L178.4 58.3L199.4 87.4L199.9 88.6L200 89.9L199.4 91.2L198.1 92.5L173.3 112.3L172 113L170.8 113L169.6 112.2L160.2 102.4L159.2 99.5L159.2 96.9L159.4 86.5L160 77.4L161 68.3ZM32 112.4L30.6 113.1L29.8 113.2L29 113.1L27.7 112.4L1.2 92L0.2 90.6L0 89.8L0.1 88.9L0.8 87L2.9 84L10.9 72.4L18 62.7L27.8 50.2L34.8 42.2L37.5 52.7L39.5 63.1L40.7 71.5L41.5 80.6L41.9 89.7L42.1 99.5L41.3 101.9L36.4 107.1Z',
+  COLLAR: 'M81.6 33.9L79.9 32.6L78.5 32L75.7 29.9L74.7 28.9L73.5 28.5L72.6 27.1L71.6 26L71.5 25.6L81.3 20L82.6 20.1L83.3 21L85.8 23.2L87.5 24.5L90.8 26.4L93.4 27.4L95.4 28L99.2 28.6L103.4 28.4L107.7 27.5L111.1 26L113.7 24.4L117.7 21.2L118.7 19.8L119.3 19.6L119.8 19.6L121.5 20.4L129.2 25.1L127.6 27.7L126.7 28.1L122.2 32L118.4 34.4L113.9 36.6L108.4 38.3L102.2 39L97.7 38.9L94.4 38.6L89.2 37.3L85.9 36Z',
+  CUFFS: 'M32 112.4L30.6 113.1L29.8 113.2L29 113.1L27.7 112.4L1.2 92L0.4 91L0.1 90.2L0.1 88.9L0.8 87L4.3 81.9L36.9 106.4L36.9 106.6ZM171.4 113.1L170.3 112.7L169.6 112.2L163.6 106L163.7 105.5L195 81.2L199.4 87.4L200 89.3L199.8 90.5L199.4 91.2L198.1 92.5L173.3 112.3L172.5 112.8Z',
+};
+let jUid = 0;
+// Name and number, in the same places as the print file: the name 66–86 down, the number 91–153.
+const jerseyText = (st) => { const name = jerseyName(st), ns = Math.min(27, 100 / Math.max(name.length, 4) / .62);
+  return { name, ns, ny: 85.6 - (27 - ns) * .25, num: jerseyNum(st), nameFont: `'Fredoka',${BN},sans-serif`, numFont: `'Oswald',sans-serif` }; };
+// Flat print picture, like the name keychain's: shapes drawn as an image, then the name and number written on it
+// with the page's own fonts (an SVG drawn as an image can't use web fonts). 90 mm tall, 3000 px on the long side.
+export async function jerseyJPG(st) {
+  const L = 3000, m = Math.round(L * .08), k = (L - 2 * m) / 204, W = Math.round(200 * k), H = Math.round(204 * k), t = jerseyText(st);
+  await Promise.all([document.fonts.load(`700 40px ${t.nameFont}`, t.name || 'A'), document.fonts.load(`700 40px ${t.numFont}`, t.num || '1')]);
+  const url = URL.createObjectURL(new Blob([jerseySVG(st, 200, false).replace(/width="200" height="\d+"/, `xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"`)], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: W + 2 * m, height: H + 2 * m }), g = c.getContext('2d');
+    g.fillStyle = ['white', 'bone'].includes(st.body) ? '#D9D9D9' : '#FFFFFF'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, m, m, W, H);
+    g.translate(m, m); g.scale(k, k); g.fillStyle = C(st.ink); g.textAlign = 'center';
+    if (t.name) { g.font = `700 ${t.ns}px ${t.nameFont}`; g.fillText(t.name, 100, t.ny); }
+    if (t.num) { g.font = `700 77px ${t.numFont}`; if ('letterSpacing' in g) g.letterSpacing = '-1px'; g.fillText(t.num, 100, 152.5); }
+    const blob = await new Promise((done) => c.toBlob(done, 'image/jpeg', 1));
+    if (!blob) throw new Error('Could not make the picture. Try again.');
+    const colors = [...new Set([st.body, st.alt, st.trim, st.trim2, st.ink].filter(Boolean))].map(N);
+    return { blob, w: 88.6, h: 90, colors, thin: false };
+  } finally { URL.revokeObjectURL(url); }
+}
+function jerseySVG(st, size = 200, text = true) {
+  const id = `js${(jUid++).toString(36)}`, body = C(st.body), alt = C(st.alt || st.body), trim = C(st.trim), ink = C(st.ink), pat = kitOf(st).pat;
+  let art = '';
+  if (pat === 'stripes') art = `<path fill="${alt}" d="${JS.STRIPES}"/>`;
+  else if (pat === 'diag') art = `<path fill="${alt}" d="M0 118L185 204L0 204Z"/>`;
+  else if (pat === 'sleeves') art = `<path fill="${alt}" d="${JS.SLEEVES}"/>`;
+  else if (pat === 'shoulder') art = `<g stroke="${alt}" stroke-width="6" fill="none"><path d="M74 27L40 39"/><path d="M126 27L160 39"/></g>`;
+  else if (pat === 'checks') art = `<defs><pattern id="${id}c" width="26" height="26" patternUnits="userSpaceOnUse" x="9" y="22"><rect width="13" height="13" fill="${alt}"/><rect x="13" y="13" width="13" height="13" fill="${alt}"/></pattern></defs><rect y="22" width="200" height="190" fill="url(#${id}c)"/>`;
+  // A second cuff colour (France, USA) is the outer half of each cuff.
+  const cuffs = `<path fill="${st.trim2 ? C(st.trim2) : trim}" d="${JS.CUFFS}"/>${st.trim2 ? `<g clip-path="url(#${id}k)" stroke="${trim}" stroke-width="9"><path d="M1.2 92L27.7 112.4"/><path d="M198.1 92.5L173.3 112.3"/></g>` : ''}`;
+  const t = jerseyText(st);
+  const words = text ? `<g fill="${ink}" text-anchor="middle">
+      ${t.name ? `<text x="100" y="${t.ny}" font-size="${t.ns.toFixed(1)}" style="font-family:${t.nameFont};font-weight:700">${esc(t.name)}</text>` : ''}
+      ${t.num ? `<text x="100" y="152.5" font-size="77" letter-spacing="-1" style="font-family:${t.numFont};font-weight:700">${esc(t.num)}</text>` : ''}</g>` : '';
+  return `<svg width="${size}" height="${Math.round(size * 1.02)}" viewBox="0 0 200 204" aria-hidden="true" style="display:block;overflow:visible">
+    <defs><clipPath id="${id}"><path d="${JS.SHIRT}${JS.HOLE}" clip-rule="evenodd"/></clipPath><clipPath id="${id}k"><path d="${JS.CUFFS}"/></clipPath><clipPath id="${id}h"><rect y="183" width="200" height="30"/></clipPath></defs>
+    <g clip-path="url(#${id})"><rect width="200" height="204" fill="${body}"/>${art}${cuffs}
+      <path fill="${trim}" d="${JS.COLLAR}"/>
+      ${kitOf(st).hem ? `<path d="${JS.SHIRT}" clip-path="url(#${id}h)" fill="none" stroke="${trim}" stroke-width="14"/>` : ''}
+      ${words}</g>
+    <path d="${JS.SHIRT}${JS.HOLE}" fill="none" stroke="rgba(20,20,20,.22)" stroke-width="${size < 80 ? 3 : 1.2}"/></svg>`;
+}
+const jersey = {
+  id: 'jersey', baseColor: (st) => C(st.body), thumbScale: .42, stageClass: 'tall fit-jersey', tiltX: 8, title: 'Jersey keychain', tile: '#7CCCF7',
+  icon: '<path d="M8 3 3 6l2 4 2-1v12h10V9l2 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/>',
+  h1: 'Your name on your team’s jersey', lede: 'Pick your country, then add your name and number. Printed in the team colours.',
+  from: tk(charm(PRICES.jersey)),
+  nameField: { label: 'Name on the jersey', max: 12, placeholder: 'Type a name' },
+  init: (name) => ({ name, num: '10', kit: 'argentina', ...Object.fromEntries(KIT_KEYS.map((k) => [k, KITS.argentina[k] || ''])) }),
+  preview(st) {
+    return `<div class="tilt" style="position:relative;display:flex;flex-direction:column;align-items:center;margin-top:4px">
+      <div style="margin-bottom:-38px;position:relative;z-index:3">${RING}</div>
+      <div style="filter:${soft(C(st.body))}">${jerseySVG(st, 210)}</div></div>`;
+  },
+  onSet(st, key) { if (key === 'kit') for (const k of KIT_KEYS) st[k] = kitOf(st)[k] || ''; },
+  // Digits only: the box is cleaned in place so typing keeps its focus.
+  onBind(st, key) { if (key === 'num') { const n = jerseyNum(st); if (n !== st.num) { st.num = n; const el = typeof document !== 'undefined' && document.querySelector('[data-bind="num"]'); if (el) el.value = n; } } },
+  chips: () => ({ bl: '≈ 5.5 × 5.5 cm' }),
+  options: (st) => `
+    <label class="stack" style="gap:4px"><span class="group-title" style="margin:0">Number</span>
+      <input class="input" data-bind="num" inputmode="numeric" maxlength="2" value="${esc(jerseyNum(st))}" placeholder="10" autocomplete="off" style="max-width:120px"></label>
+    <div><p class="group-title">Country</p>
+      <div class="kitgrid">${Object.entries(KITS).map(([v, k]) => `<button type="button" class="opt kit" aria-pressed="${st.kit === v}" data-set="kit" data-val="${v}">${jerseySVG({ kit: v, ...k }, 46, false)}<small>${k.label}</small></button>`).join('')}</div></div>
+    <p class="small muted" style="margin:-4px 0 0">2 colours ${tk(charm(PRICES.jersey))} · 3–4 colours ${tk(charm(PRICES.jersey4))} · Argentina ${tk(charm(PRICES.jersey))}. This one has ${jerseyColors(st)} colours.</p>
+    ${swatches('body', st.body, 'Shirt')}
+    ${st.alt ? swatches('alt', st.alt, kitOf(st).pat === 'stripes' ? 'Stripes' : 'Panels') : ''}
+    ${swatches('trim', st.trim, 'Collar &amp; cuffs')}
+    ${swatches('ink', st.ink, 'Name &amp; number')}`,
+  lines: (st) => [[`Jersey keychain · ${jerseyColors(st)} colours`, jerseyPrice(st)]],
+  price: (st) => jerseyPrice(st),
+  label: (st) => `Jersey keychain · ${[jerseyName(st), jerseyNum(st)].filter(Boolean).join(' ')}`,
+  spec: (st) => `${kitOf(st).label} jersey${kitChanged(st) ? ` (own colours: ${N(st.body)} shirt${st.alt ? ` · ${N(st.alt)} ${kitOf(st).pat === 'stripes' ? 'stripes' : 'panels'}` : ''} · ${N(st.trim)} trim · ${N(st.ink)} letters)` : ''}${jerseyNum(st) ? ` · number ${jerseyNum(st)}` : ''}`,
+  check: (st) => (!jerseyName(st) && !jerseyNum(st) ? 'Type a name or a number for the jersey.' : ''),
+  facts: [['20', 'countries'], ['2–3 days', 'printing'], ['COD', 'bKash · Nagad']],
+};
+
+export const PRODUCTS = { jersey, clicker, name: nameKey, plate, doriee, book, portrait, custom, bag, nfc };
 // Every product's price goes through charm(), and the breakdown shows the cut as its own line.
 for (const p of Object.values(PRODUCTS)) {
   const full = p.price.bind(p), parts = p.lines.bind(p);
@@ -906,7 +1032,7 @@ for (const p of Object.values(PRODUCTS)) {
 }
 // The backpack keyring stays in PRODUCTS so old orders and design links still open, but it isn't listed.
 // Products listed in the shop. The rest (plate, doriee, book, nfc, bag) stay in PRODUCTS so their links and old bags still work.
-export const ORDER = ['name', 'clicker', 'custom', 'portrait', 'nfc', 'doriee', 'plate', 'bag', 'book'];
+export const ORDER = ['name', 'clicker', 'jersey', 'custom', 'portrait', 'doriee', 'book', 'plate', 'nfc', 'bag'];
 // Product photo on each shop card.
-export const CARD_IMG = { name: 'assets/cards/name.jpg', clicker: 'assets/cards/clicker.jpg', custom: 'assets/cards/custom.jpg', portrait: 'assets/cards/portrait.jpg', nfc: 'assets/cards/nfc.jpg', doriee: 'assets/cards/doriee.jpg', plate: 'assets/cards/plate.jpg', bag: 'assets/cards/bag.jpg', book: 'assets/cards/book.jpg' };
+export const CARD_IMG = { jersey: 'assets/cards/jersey.jpg', name: 'assets/cards/name.jpg', clicker: 'assets/cards/clicker.jpg', custom: 'assets/cards/custom.jpg?v=2', portrait: 'assets/cards/portrait.jpg', nfc: 'assets/cards/nfc.jpg', doriee: 'assets/cards/doriee.jpg', plate: 'assets/cards/plate.jpg', bag: 'assets/cards/bag.jpg', book: 'assets/cards/book.jpg' };
 export { SHOP };

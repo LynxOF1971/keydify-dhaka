@@ -79,6 +79,8 @@ export const PRICES = {
   maxColors: 5, // most colours we print on one name keychain (base, letters and symbols together)
   nfc: 150, // added to the name keychain; NFC keychain total is ৳300
   plate: 200,
+  jersey: 200, // jersey keychain with 2 colours, and the Argentina jersey in its own colours
+  jersey4: 250, // jersey keychain with 3 or 4 colours
   nameSymbol: 50, // each symbol on a name keychain (0 = free)
   dorieeBase: 150, // cord only
   dorieeLetter: 30, // each letter bead
@@ -121,6 +123,7 @@ export const REAL_PHOTOS = {
   book: [],
   nfc: ['photos/nfc-2.jpg', 'photos/nfc-1.jpg'],
   plate: [],
+  jersey: ['photos/jersey-1.jpg'],
   name: [],
   doriee: ['photos/doriee-1.jpg'],
 };
