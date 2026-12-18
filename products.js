@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-85';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-87';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -990,7 +990,7 @@ function jerseySVG(st, size = 200, text = true) {
     <path d="${JS.SHIRT}${JS.HOLE}" fill="none" stroke="rgba(20,20,20,.22)" stroke-width="${size < 80 ? 3 : 1.2}"/></svg>`;
 }
 const jersey = {
-  id: 'jersey', baseColor: (st) => C(st.body), thumbScale: .42, stageClass: 'tall fit-jersey', tiltX: 8, title: 'Jersey keychain', tile: '#7CCCF7',
+  id: 'jersey', baseColor: (st) => C(st.body), thumbScale: .3, stageClass: 'tall fit-jersey', tiltX: 8, title: 'Jersey keychain', tile: '#7CCCF7',
   icon: '<path d="M8 3 3 6l2 4 2-1v12h10V9l2 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/>',
   h1: 'Your name on your team’s jersey', lede: 'Pick your country, then add your name and number. Printed in the team colours.',
   from: tk(charm(PRICES.jersey)),

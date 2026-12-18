@@ -1,8 +1,8 @@
 // ── MEMO (invoice) page, opened from the "Memo" link in a WhatsApp order ──
 // Only the shop can open it: username + password (see _worker.js).
 // Every price is worked out again here from the items, so an edited link can't change what is charged.
-import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-85';
-import { PRODUCTS, CARD_IMG, esc, tk, jerseyJPG } from './products.js?v=20261215-85';
+import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-87';
+import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-87';
 
 const API = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
 const SESSION = 'kd-memo-session';
@@ -13,7 +13,6 @@ const post = async (path, body) => {
   if (!r.ok) throw new Error(j.error || 'Something went wrong. Try again.');
   return j;
 };
-const JPG_ITEMS = ['name', 'nfc', 'plate', 'bag'];
 const AREA = { dhaka: 'Inside Dhaka', outside: 'Outside Dhaka' };
 
 const CSS = `<style>
@@ -90,14 +89,13 @@ export async function renderMemo($app, code, d) {
   const at = data.at && !Number.isNaN(Date.parse(data.at)) ? new Date(data.at) : new Date();
   const id = clean(data.id, 30);
 
-  // Pictures: the customer's own photo when there is one, the flat print design for name / NFC / plate /
-  // backpack keychains, and the product photo for the rest.
-  const flat = await import('./flat-design.js?v=20261215-85').catch(() => null);
+  // Pictures, the same as the bag shows: the customer's own photo for portrait and custom keychains, and
+  // the item's live preview for everything else (the photobook shows its cover).
+  const snap = await import('./snap.js?v=20261215-87').catch(() => null);
   await Promise.all(rows.map(async (r) => {
-    const drive = d.PHOTO_PIDS.includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
-    if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; return; }
-    if (r.p === 'jersey') { try { r.img = await dataUrl((await jerseyJPG(r.st)).blob); r.pdfImg = r.img; r.fit = 'contain'; return; } catch { /* falls back to the product photo */ } }
-    if (JPG_ITEMS.includes(r.p) && flat) { try { const j = await flat.flatJPG(r.p, r.st, 'front'); r.img = await dataUrl(j.blob); r.pdfImg = r.img; r.fit = 'contain'; return; } catch { /* falls back to the product photo */ } }
+    const drive = ['portrait', 'custom'].includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
+    if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; r.drive = drive; return; }
+    if (snap) { try { r.img = r.pdfImg = await snap.itemSnap(r.p, r.st); return; } catch { /* falls back to the product photo */ } }
     r.img = CARD_IMG[r.p] || ''; r.pdfImg = await dataUrl(await (await fetch(r.img)).blob()).catch(() => '');
   }));
   const logo = await fetch('brand/logo.png').then((x) => x.blob()).then(dataUrl).catch(() => '');
@@ -262,12 +260,12 @@ const busy = (btn, text) => { const old = btn.textContent; btn.disabled = true; 
 // The memo as a PNG: the same A4 HTML drawn through an SVG at twice the size. Every picture in it has to be
 // inside the HTML (a data URL), so photos from Drive that can't be read fall back to the product photo.
 async function memoImage(info) {
-  const inline = async (src, p) => {
+  const inline = async (src, p, drive) => {
     if (!src || src.startsWith('data:')) return src;
-    try { const r = await fetch(src, { mode: 'cors' }); if (!r.ok) throw 0; return await dataUrl(await r.blob()); }
+    try { const r = await fetch(drive ? `${API}/api/photo?id=${encodeURIComponent(drive)}` : src); if (!r.ok) throw 0; return await dataUrl(await r.blob()); }
     catch { return CARD_IMG[p] ? dataUrl(await (await fetch(CARD_IMG[p])).blob()).catch(() => '') : ''; }
   };
-  const rows = await Promise.all(info.rows.map(async (r) => ({ ...r, img: await inline(r.img, r.p) })));
+  const rows = await Promise.all(info.rows.map(async (r) => ({ ...r, img: await inline(r.img, r.p, r.drive) })));
   const holder = document.createElement('div');
   holder.style.cssText = 'position:fixed;left:-10000px;top:0';
   holder.innerHTML = memoHTML({ ...info, rows }, false);
@@ -320,7 +318,7 @@ function memoHTML({ id, at, cust, rows, t, isMember, logo, extraLabel, paid }, p
   <table width="100%" cellpadding="0" cellspacing="0" style="padding:0 36px">
     <tr><td colspan="2" style="padding:12px 0 6px;font-size:11px;letter-spacing:2px;color:${muted}">ITEM</td><td style="padding:12px 0 6px;font-size:11px;letter-spacing:2px;color:${muted};text-align:right">AMOUNT</td></tr>
     ${rows.map((r) => `<tr>
-      <td style="padding:9px 14px 9px 0;border-top:1px solid ${line};width:56px;vertical-align:top">${(pdf ? r.pdfImg : r.img) ? `<img src="${pdf ? r.pdfImg : r.img}" alt="" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:${r.fit || 'cover'};border-radius:14px;background:#F2F1EC">` : ''}</td>
+      <td style="padding:9px 14px 9px 0;border-top:1px solid ${line};width:73px;vertical-align:top">${(pdf ? r.pdfImg : r.img) ? `<img src="${pdf ? r.pdfImg : r.img}" alt="" width="73" height="56" style="display:block;width:73px;height:56px;object-fit:cover;border-radius:12px;background:#E7E6E0">` : ''}</td>
       <td style="padding:9px 0;border-top:1px solid ${line};vertical-align:top"><div style="font-size:15px;font-weight:700">${esc(r.title)}${r.nfc ? ` <span style="${TAG}">NFC CHIP</span>` : ''}</div>
         ${r.spec ? `<div style="font-size:12.5px;color:${muted};margin-top:4px">${esc(r.spec)}</div>` : ''}
         <div style="font-size:12.5px;color:${muted};margin-top:4px">${r.q} × ${m(r.unit)}</div></td>

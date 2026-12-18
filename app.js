@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-85';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-85';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-87';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-87';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -410,7 +410,7 @@ function renderBag() {
     <section class="pad stack" style="padding-top:4px">
       <h1 class="h1" style="font-size:28px">Your bag</h1>
       ${cart.map((i) => `<article class="item">
-        <div class="thumb" inert>${i.pics?.[0] ? `<img src="${i.pics[0]}" alt="" style="width:100%;height:100%;object-fit:cover">` : `<div class="mini" style="transform:scale(${PRODUCTS[i.pid].thumbScale || .42})">${PRODUCTS[i.pid].preview(i.st, true)}</div>`}</div>
+        <div class="thumb" inert>${i.pics?.[0] && i.pid !== 'book' ? `<img src="${i.pics[0]}" alt="" style="width:100%;height:100%;object-fit:cover">` : `<div class="mini" style="transform:scale(${PRODUCTS[i.pid].thumbScale || .42})">${PRODUCTS[i.pid].preview(i.st, true)}</div>`}</div>
         <div class="meta"><p style="font-weight:600">${esc(i.label)}</p><p class="spec">${esc(i.spec)}</p>
           <div class="row" style="align-items:center;margin-top:6px">
             <div class="qty" role="group" aria-label="Quantity"><button type="button" data-act="dec" data-val="${i.uid}" aria-label="Fewer">−</button><span>${i.qty}</span><button type="button" data-act="inc" data-val="${i.uid}" aria-label="More">+</button></div>
@@ -774,7 +774,7 @@ async function saveJPG(btn, item, orderId) {
   try {
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     // The jersey draws its own picture (products.js); the rest come from flat-design.js.
-    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-85')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
+    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-87')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
     const a = Object.assign(document.createElement('a'), { href: url, download: file });
     document.body.append(a); a.click(); a.remove();
@@ -830,8 +830,8 @@ function render() {
   else if (route.name === 'bag') { renderBag(); checkUpdate(); }
   else if (route.name === 'view') renderView(route.code);
   else if (route.name === 'short') renderShort(route.code);
-  else if (route.name === 'custom') import('./memo.js?v=20261215-85').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
-  else if (route.name === 'memo') import('./memo.js?v=20261215-85').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'custom') import('./memo.js?v=20261215-87').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-87').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);

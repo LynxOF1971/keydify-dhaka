@@ -93,6 +93,18 @@ async function memo(request, env, json, path) {
 // Customer photos (portrait and custom keychains) go through here to the Apps Script, which saves them in
 // the shop's Drive: some phone networks block script.google.com, so uploading straight there can fail.
 async function photo(request, env, json) {
+  // GET ?id=: a small copy of a customer photo from Drive, served from this site so the memo can put it
+  // in a saved image (Drive's own picture links can't be drawn into one). Only Drive file IDs are accepted.
+  if (request.method === 'GET') {
+    const id = new URL(request.url).searchParams.get('id') || '';
+    if (!/^[A-Za-z0-9_-]{20,80}$/.test(id)) return json({ error: 'Invalid photo' }, 400);
+    try {
+      const r = await fetch(`https://drive.google.com/thumbnail?id=${id}&sz=w400`, { redirect: 'follow' });
+      const type = r.headers.get('Content-Type') || '';
+      if (!r.ok || !type.startsWith('image/')) return json({ error: 'Photo not found' }, 404);
+      return new Response(r.body, { headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=3600' } });
+    } catch { return json({ error: 'Drive unavailable' }, 424); }
+  }
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   const text = await request.text();
   if (text.length > 5000000) return json({ ok: false, error: 'Photo too large' }, 413);
@@ -154,7 +166,7 @@ export default {
     }
     if (path === '/api/photo') {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: headers(origin) });
-      if (!origins.has(origin)) return json({ error: 'Origin not allowed' }, 403);
+      if (request.method !== 'GET' && !origins.has(origin)) return json({ error: 'Origin not allowed' }, 403);
       return photo(request, env, json);
     }
     if (path.startsWith('/api/memo/')) {
