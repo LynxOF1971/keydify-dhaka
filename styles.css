@@ -585,3 +585,7 @@ button, a, input, textarea, label { touch-action: manipulation; }
 @keyframes sendSpin { to { transform: rotate(360deg); } }
 @keyframes sendBar { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
 .sending .skip-go { margin-top: 18px; background: transparent; color: #fff; border-color: #555; font-size: 14px; }
+
+/* Tap an uploaded picture to change it. */
+.upswap { display: block; width: 100%; height: 100%; cursor: pointer; position: relative; }
+.upchg { position: absolute; left: 4px; right: 4px; bottom: 4px; padding: 3px 0; border-radius: 8px; background: rgba(18,18,18,.72); color: #fff; font-size: 11px; font-weight: 700; text-align: center; pointer-events: none; }

@@ -3,7 +3,7 @@
 // Loaded only when someone presses "Download JPG" on the order design page.
 import * as hb from './vendor/hb.js';
 import Clip from './vendor/clipper.js';
-import { KIT } from './products.js?v=20261215-64';
+import { KIT } from './products.js?v=20261215-65';
 
 const { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf, plainName } = KIT;
 
@@ -208,10 +208,15 @@ const reversed = (paths, w) => paths.map((p) => p.map(({ X, Y }) => ({ X: Math.r
 
 // The name with its symbols before and after it. Same placement as the preview: each symbol is a box
 // .85 em wide with .12 em either side, centred on the line.
+function symParts(polys, size, syms) {
+  const text = place(polys, size), S = size * .85, gap = size * .12, y = -.37 * size - S / 2, parts = [];
+  const n = syms.start.length;
+  syms.start.slice().reverse().forEach((c, k) => parts.push({ side: 'start', k: n - 1 - k, paths: symbol(c, -gap - S - k * (S + 2 * gap), y, S) }));
+  syms.end.forEach((c, k) => parts.push({ side: 'end', k, paths: symbol(c, polys.advance * size + gap + k * (S + 2 * gap), y, S) }));
+  return { text, parts };
+}
 function placeSyms(polys, size, syms) {
-  const text = place(polys, size), S = size * .85, gap = size * .12, y = -.37 * size - S / 2, art = [];
-  syms.start.slice().reverse().forEach((c, k) => art.push(...symbol(c, -gap - S - k * (S + 2 * gap), y, S)));
-  syms.end.forEach((c, k) => art.push(...symbol(c, polys.advance * size + gap + k * (S + 2 * gap), y, S)));
+  const { text, parts } = symParts(polys, size, syms), art = parts.flatMap((p) => p.paths);
   return art.length ? union(text, art) : text;
 }
 const symText = (st) => { const s = symsOf(st); return plainName(st.name) + 'MM'.repeat(s.start.length + s.end.length); };
@@ -220,7 +225,7 @@ const symText = (st) => { const s = symsOf(st); return plainName(st.name) + 'MM'
 function nameAt(st, polys, s) {
   const f = F(st.font), cut = st.style === 'cut', fitText = symText(st);
   const size = (cut ? fit(fitText, 230, f.wf, 60, 22) : fit(fitText, 210, f.wf, 48, 20)) * s;
-  const text = placeSyms(polys, size, symsOf(st));
+  const text = placeSyms(polys, size, symsOf(st)), apart = symParts(polys, size, symsOf(st));
   const b = bounds(text);
   let body, hx;
   if (cut) {
@@ -241,7 +246,7 @@ function nameAt(st, polys, s) {
     body = box(b.x0 - 24 * s, b.cy - Math.max(b.h / 2 + 8 * s, TAB_R), b.w + 46 * s, Math.max(b.h + 16 * s, TAB_R * 2), 16 * s);
     hx = b.x0 - 24 * s - 2;
   }
-  return { text, body, hole: [hx, b.cy], letterH: b.h };
+  return { text, apart, body, hole: [hx, b.cy], letterH: b.h };
 }
 // Adds the ring tab, rounds the corners where it meets the body, then cuts the one hole.
 const finish = (body, [x, y]) => {
@@ -258,7 +263,11 @@ async function nameDesign(st, width) {
   let lo = .02, hi = 3;
   for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2, d = measure(m); if (d.w > width || (auto && d.letterH > MAX_LETTER_H)) hi = m; else lo = m; }
   const d = measure(lo);
-  return { base: finish(d.body, d.hole), body: d.body, s: lo, layers: [{ id: 'letters', color: st.text, paths: sturdy(d.text) }], baseColor: st.base, backInk: st.text };
+  const symColor = (side, k) => ((side === 'start' ? st.symColS : st.symColE) || [])[k] || st.symInk || st.text;
+  const byColor = new Map([[st.text, [...d.apart.text]]]);
+  d.apart.parts.forEach((p) => { const c = symColor(p.side, p.k); byColor.set(c, [...(byColor.get(c) || []), ...p.paths]); });
+  const layers = [...byColor].map(([color, paths], i) => ({ id: i ? `symbols-${N(color).toLowerCase().replace(/\s+/g, '-')}` : 'letters', color, paths: sturdy(union(paths)) }));
+  return { base: finish(d.body, d.hole), body: d.body, s: lo, layers, baseColor: st.base, backInk: st.text };
 }
 
 // ── NFC keychain ──

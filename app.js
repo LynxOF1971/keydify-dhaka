@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-64';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-64';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-65';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS } from './products.js?v=20261215-65';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -757,7 +757,7 @@ async function saveJPG(btn, item, orderId) {
   const out = btn.closest('.jpg-card').querySelector('[data-jpg-out]'), side = btn.dataset.jpg, label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Making the picture…';
   try {
-    const { flatJPG } = await import('./flat-design.js?v=20261215-64');
+    const { flatJPG } = await import('./flat-design.js?v=20261215-65');
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     const r = await flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
@@ -813,7 +813,7 @@ function render() {
   else if (route.name === 'bag') { renderBag(); checkUpdate(); }
   else if (route.name === 'view') renderView(route.code);
   else if (route.name === 'short') renderShort(route.code);
-  else if (route.name === 'memo') import('./memo.js?v=20261215-64').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-65').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);
@@ -960,6 +960,12 @@ $app.addEventListener('input', (ev) => {
 $app.addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.dataset.toggle) { rememberUndo(curPid()); undoField = null; const st = curState(); st[el.dataset.toggle] = el.checked; PRODUCTS[curPid()]?.onSet?.(st, el.dataset.toggle); refresh(true); }
+  // Tapping a picture's "Change" swaps that one picture for a new one.
+  if (el.dataset.replace != null) {
+    const st = curState(), i = Number(el.dataset.replace), f = [...(el.files || [])].find((x) => x.type.startsWith('image/'));
+    if (f && st.photos?.[i] != null) shrinkPhoto(f).then((u) => { if (u) { rememberUndo(curPid()); st.photos[i] = u; refresh(true); } });
+    return;
+  }
   if (el.hasAttribute('data-photos') && PRODUCTS[curPid()].photoMax) {
     const st = curState(), max = PRODUCTS[curPid()].photoMax(st), files = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).slice(0, max - st.photos.length);
     Promise.all(files.map(shrinkPhoto)).then((urls) => { st.photos = st.photos.concat(urls.filter(Boolean)).slice(0, max); refresh(true); });

@@ -1,5 +1,5 @@
 // Every product: its default choices, live preview, options, and price.
-import { COLORS, PRICES, SHOP } from './config.js?v=20261215-64';
+import { COLORS, PRICES, SHOP } from './config.js?v=20261215-65';
 import { toBangla, toEnglish } from './translit.js';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -825,7 +825,7 @@ const portrait = {
     <div>
       <div class="field-head" style="margin-bottom:8px"><span class="label">Your photo${st.people === 2 ? 's' : ''}</span>${st.people === 2 ? `<span class="small muted">${st.photos.length}/${portraitMax(st)}</span>` : ''}</div>
       <div class="grid4">
-        ${st.photos.map((u, i) => `<span class="upthumb"><img src="${u}" alt="Photo ${i + 1}"><button type="button" class="upx" data-act="rmphoto" data-val="${i}" aria-label="Remove photo ${i + 1}">✕</button></span>`).join('')}
+        ${st.photos.map((u, i) => `<span class="upthumb"><label class="upswap" aria-label="Change photo ${i + 1}"><img src="${u}" alt="Photo ${i + 1}"><span class="upchg">Change</span><input type="file" accept="image/*" data-replace="${i}" style="position:absolute;width:1px;height:1px;opacity:0"></label><button type="button" class="upx" data-act="rmphoto" data-val="${i}" aria-label="Remove photo ${i + 1}">✕</button></span>`).join('')}
         ${st.photos.length < portraitMax(st) ? `<label style="position:relative;aspect-ratio:3/4;border-radius:10px;border:2px dashed #CFCEC7;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:12px;font-weight:600">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add
           <input type="file" accept="image/*"${st.people === 2 ? ' multiple' : ''} data-photos style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}
@@ -876,7 +876,7 @@ const custom = {
     <div>
       <div class="field-head" style="margin-bottom:8px"><span class="label">Pictures to copy from <span class="muted" style="font-weight:400">(optional)</span></span><span class="small muted">${st.photos.length}/${CUSTOM_MAX}</span></div>
       <div class="grid4">
-        ${st.photos.map((u, i) => `<span class="upthumb"><img src="${u}" alt="Picture ${i + 1}"><button type="button" class="upx" data-act="rmphoto" data-val="${i}" aria-label="Remove picture ${i + 1}">✕</button></span>`).join('')}
+        ${st.photos.map((u, i) => `<span class="upthumb"><label class="upswap" aria-label="Change picture ${i + 1}"><img src="${u}" alt="Picture ${i + 1}"><span class="upchg">Change</span><input type="file" accept="image/*" data-replace="${i}" style="position:absolute;width:1px;height:1px;opacity:0"></label><button type="button" class="upx" data-act="rmphoto" data-val="${i}" aria-label="Remove picture ${i + 1}">✕</button></span>`).join('')}
         ${st.photos.length < CUSTOM_MAX ? `<label style="position:relative;aspect-ratio:3/4;border-radius:10px;border:2px dashed #CFCEC7;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:12px;font-weight:600">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add
           <input type="file" accept="image/*" multiple data-photos style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}
