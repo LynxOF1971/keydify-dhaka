@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-102';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-102';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-103';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-103';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -260,6 +260,13 @@ function renderProduct(pid) {
 }
 function refreshProduct(all) { paint(route.pid, all); }
 // Product row right under the live preview, same as the home page: every product, this one marked.
+// Shop-only buttons on the order design page (plain line icons, no emoji).
+const SHOP_ICON = {
+  edit: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+  receipt: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
+  download: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+};
+const iconBtn = 'display:flex;align-items:center;justify-content:center;gap:8px;';
 const ICON_PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 function moreProducts(cur) {
   return `<section class="pad more" aria-label="Products">
@@ -728,7 +735,7 @@ async function renderShort(code) {
 }
 // "Download design files": shop only, so it asks for the memo login first.
 async function renderFiles(code) {
-  const memo = await import('./memo.js?v=20261215-102');
+  const memo = await import('./memo.js?v=20261215-103');
   memo.shopOnly($app, async () => {
     if (route.name !== 'files' || route.code !== code) return;
     const short = /^o-([A-Za-z0-9]{10})$/.exec(code);
@@ -769,8 +776,8 @@ function renderView(code, preset, memoCode, files = false) {
         ${files && JPG_ITEMS.includes(i.p) ? jpgCard(n, st, i.p) : ''}
       </section>`;
     }).join('')}
-    ${!files && (data.c || data.hasC) ? `<section class="pad" style="margin-top:22px"><a class="cta wide" href="#/c/${memoCode || code}" style="margin-bottom:10px">🛠 Custom order · shop only</a></section><section class="pad"><a class="cta wide" href="#/m/${memoCode || code}" style="background:#121212;color:#fff;border-color:#121212">🧾 Open memo (invoice) · shop only</a></section>` : ''}
-    ${!files && items.some((i) => JPG_ITEMS.includes(i.p)) ? `<section class="pad" style="margin-top:${data.c || data.hasC ? 10 : 22}px"><a class="cta wide" href="#/d/${memoCode || code}" style="background:#fff;color:#121212;border-color:#121212">⬇️ Download design files · shop only</a></section>` : ''}
+    ${!files && (data.c || data.hasC) ? `<section class="pad" style="margin-top:22px"><a class="cta wide" href="#/c/${memoCode || code}" style="${iconBtn}margin-bottom:10px">${SHOP_ICON.edit}Custom order · shop only</a></section><section class="pad"><a class="cta wide" href="#/m/${memoCode || code}" style="${iconBtn}background:#121212;color:#fff;border-color:#121212">${SHOP_ICON.receipt}Open memo (invoice) · shop only</a></section>` : ''}
+    ${!files && items.some((i) => JPG_ITEMS.includes(i.p)) ? `<section class="pad" style="margin-top:${data.c || data.hasC ? 10 : 22}px"><a class="cta wide" href="#/d/${memoCode || code}" style="${iconBtn}background:#fff;color:#121212;border-color:#121212">${SHOP_ICON.download}Download design files · shop only</a></section>` : ''}
     <div style="height:24px"></div>`;
   $app.querySelectorAll('[data-jpg]').forEach((b) => b.addEventListener('click', () => saveJPG(b, items[+b.dataset.n], data.id)));
   // Drive needs a moment to make the preview of a just-uploaded photo, so a failed one is tried again.
@@ -790,7 +797,7 @@ async function saveJPG(btn, item, orderId) {
   try {
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     // The jersey draws its own picture (products.js); the rest come from flat-design.js.
-    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-102')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
+    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-103')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
     const a = Object.assign(document.createElement('a'), { href: url, download: file });
     document.body.append(a); a.click(); a.remove();
@@ -849,8 +856,8 @@ function render() {
   else if (route.name === 'view') renderView(route.code);
   else if (route.name === 'short') renderShort(route.code);
   else if (route.name === 'files') renderFiles(route.code);
-  else if (route.name === 'custom') import('./memo.js?v=20261215-102').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
-  else if (route.name === 'memo') import('./memo.js?v=20261215-102').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'custom') import('./memo.js?v=20261215-103').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-103').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'custom' || route.name === 'memo' || route.name === 'files') checkUpdate(true);
   if (route.name === 'home') trackProductView(homePid);
