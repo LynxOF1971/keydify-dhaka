@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-103';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-103';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-104';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-104';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -485,14 +485,41 @@ function refreshTotals() {
     <button type="button" class="cta" data-act="place" style="flex:1;background:#25D366;font-size:15px">Order on WhatsApp</button>`;
 }
 
-// Portrait photos: shrunk to a JPEG in the browser (long side 1400 px) so they fit in the bag and upload fast.
-async function shrinkPhoto(file) {
-  try {
-    const bmp = await createImageBitmap(file), k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
-    const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', .78);
-  } catch { toast("That photo couldn't be opened. Try another one."); return ''; }
+// Customer photos: shrunk to a JPEG in the browser (long side 1000 px) so they fit in the bag and upload fast.
+// Big phone camera photos (50–200 MP) can be too big for a phone's browser to open whole, so this tries three
+// ways in turn, the last one opening the photo already shrunk, which needs far less memory.
+const PHOTO_SIDE = 1000;
+const isImage = (f) => f.type.startsWith('image/') || (!f.type && /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(f.name || ''));
+async function shrinkPhoto(file, quiet = false) {
+  const draw = (src, w, h) => {
+    const k = Math.min(1, PHOTO_SIDE / Math.max(w, h));
+    const c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) });
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', .78);
+    c.width = c.height = 0; // gives the memory back at once on phones
+    if (!url.startsWith('data:image/jpeg')) throw new Error('not drawn');
+    return url;
+  };
+  const ways = [
+    async () => { const b = await createImageBitmap(file); try { return draw(b, b.width, b.height); } finally { b.close?.(); } },
+    async () => { const u = URL.createObjectURL(file); try { const im = new Image(); im.src = u; await im.decode(); return draw(im, im.naturalWidth, im.naturalHeight); } finally { URL.revokeObjectURL(u); } },
+    async () => { const b = await createImageBitmap(file, { resizeWidth: PHOTO_SIDE, resizeQuality: 'high' }); try { return draw(b, b.width, b.height); } finally { b.close?.(); } },
+  ];
+  for (const way of ways) { try { return await way(); } catch { /* next way */ } }
+  if (!quiet) toast(/\.hei[cf]$/i.test(file.name || '') || /hei[cf]/i.test(file.type)
+    ? "This phone can't open HEIC photos. Pick a JPG, or take a screenshot of the photo and add that."
+    : "That photo couldn't be opened. Try another one, or a screenshot of it.");
+  return '';
+}
+// Several photos one after another, not all at once, so a phone doesn't run out of memory.
+async function shrinkPhotos(files) {
+  const out = [];
+  let failed = 0;
+  const slow = setTimeout(() => toast(files.length > 1 ? `Adding ${files.length} photos…` : 'Adding your photo…'), 700);
+  for (const f of files) { const u = await shrinkPhoto(f, files.length > 1); if (u) out.push(u); else failed++; }
+  clearTimeout(slow);
+  if (failed && files.length > 1) toast(`${failed} of ${files.length} photos couldn't be opened. Try those again, or screenshots of them.`);
+  return out;
 }
 // Saves one photo to the shop's Google Drive (through the order sheet's Apps Script) and returns { url, id }.
 // Goes through the website's own /api/photo first (works on networks that block Google's script address),
@@ -735,7 +762,7 @@ async function renderShort(code) {
 }
 // "Download design files": shop only, so it asks for the memo login first.
 async function renderFiles(code) {
-  const memo = await import('./memo.js?v=20261215-103');
+  const memo = await import('./memo.js?v=20261215-104');
   memo.shopOnly($app, async () => {
     if (route.name !== 'files' || route.code !== code) return;
     const short = /^o-([A-Za-z0-9]{10})$/.exec(code);
@@ -797,7 +824,7 @@ async function saveJPG(btn, item, orderId) {
   try {
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     // The jersey draws its own picture (products.js); the rest come from flat-design.js.
-    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-103')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
+    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-104')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
     const a = Object.assign(document.createElement('a'), { href: url, download: file });
     document.body.append(a); a.click(); a.remove();
@@ -856,8 +883,8 @@ function render() {
   else if (route.name === 'view') renderView(route.code);
   else if (route.name === 'short') renderShort(route.code);
   else if (route.name === 'files') renderFiles(route.code);
-  else if (route.name === 'custom') import('./memo.js?v=20261215-103').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
-  else if (route.name === 'memo') import('./memo.js?v=20261215-103').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'custom') import('./memo.js?v=20261215-104').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-104').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'custom' || route.name === 'memo' || route.name === 'files') checkUpdate(true);
   if (route.name === 'home') trackProductView(homePid);
@@ -1007,19 +1034,21 @@ $app.addEventListener('change', (ev) => {
   if (el.dataset.toggle) { rememberUndo(curPid()); undoField = null; const st = curState(); st[el.dataset.toggle] = el.checked; PRODUCTS[curPid()]?.onSet?.(st, el.dataset.toggle); refresh(true); }
   // Tapping a picture's "Change" swaps that one picture for a new one.
   if (el.dataset.replace != null) {
-    const st = curState(), i = Number(el.dataset.replace), f = [...(el.files || [])].find((x) => x.type.startsWith('image/'));
-    if (f && st.photos?.[i] != null) shrinkPhoto(f).then((u) => { if (u) { rememberUndo(curPid()); st.photos[i] = u; refresh(true); } });
+    const st = curState(), i = Number(el.dataset.replace), f = [...(el.files || [])].find(isImage);
+    if (f && st.photos?.[i] != null) shrinkPhotos([f]).then(([u]) => u).then((u) => { if (u) { rememberUndo(curPid()); st.photos[i] = u; refresh(true); } });
     return;
   }
   if (el.hasAttribute('data-photos') && PRODUCTS[curPid()].photoMax) {
-    const st = curState(), max = PRODUCTS[curPid()].photoMax(st), files = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).slice(0, max - st.photos.length);
-    Promise.all(files.map(shrinkPhoto)).then((urls) => { st.photos = st.photos.concat(urls.filter(Boolean)).slice(0, max); refresh(true); });
+    const st = curState(), max = PRODUCTS[curPid()].photoMax(st), files = [...(el.files || [])].filter(isImage).slice(0, max - st.photos.length);
+    if (!files.length && el.files?.length) toast('That file isn’t a photo. Pick a JPG or PNG.');
+    shrinkPhotos(files).then((urls) => { st.photos = st.photos.concat(urls.filter(Boolean)).slice(0, max); refresh(true); });
     return;
   }
   if (el.hasAttribute('data-photos')) {
     const st = curState();
-    const files = [...(el.files || [])].filter((f) => f.type.startsWith('image/')).slice(0, Math.max(0, st.pages - st.photos.length));
-    Promise.all(files.map(shrinkPhoto)).then((urls) => {
+    const files = [...(el.files || [])].filter(isImage).slice(0, Math.max(0, st.pages - st.photos.length));
+    if (!files.length && el.files?.length) toast('That file isn’t a photo. Pick a JPG or PNG.');
+    shrinkPhotos(files).then((urls) => {
       st.photos = st.photos.concat(urls.filter(Boolean)).slice(0, st.pages);
       st.view = 'inside'; st.page = Math.max(0, st.photos.length - 1);
       refresh(true);
