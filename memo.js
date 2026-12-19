@@ -1,8 +1,8 @@
 // ── MEMO (invoice) page, opened from the "Memo" link in a WhatsApp order ──
 // Only the shop can open it: username + password (see _worker.js).
 // Every price is worked out again here from the items, so an edited link can't change what is charged.
-import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-101';
-import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-101';
+import { SHOP, ADVANCE, MEMO_POLICY } from './config.js?v=20261215-102';
+import { PRODUCTS, CARD_IMG, esc, tk } from './products.js?v=20261215-102';
 
 const API = location.hostname.endsWith('keydify.com') ? '' : 'https://www.keydify.com';
 const SESSION = 'kd-memo-session';
@@ -91,7 +91,7 @@ export async function renderMemo($app, code, d) {
 
   // Pictures, the same as the bag shows: the customer's own photo for portrait and custom keychains, and
   // the item's live preview for everything else (the photobook shows its cover).
-  const snap = await import('./snap.js?v=20261215-101').catch(() => null);
+  const snap = await import('./snap.js?v=20261215-102').catch(() => null);
   await Promise.all(rows.map(async (r) => {
     const drive = ['portrait', 'custom'].includes(r.p) && (r.s.photoIds || []).find((x) => d.DRIVE_ID.test(x));
     if (drive) { r.img = d.drivePic(drive, 400); r.pdfImg = `drive:${drive}`; r.drive = drive; return; }
@@ -262,6 +262,9 @@ export async function renderMemo($app, code, d) {
 }
 
 // Log in with the shop's username and password.
+// Runs done() once the shop is logged in, asking for the username and password first if needed.
+export function shopOnly($app, done, title, lede) { if (session()) return done(); login($app, done, title, lede); }
+
 function login($app, done, title = 'Keydify memo', lede = 'Shop only. Log in to see and save this invoice.') {
   const f = box($app, `<h1>${esc(title)}</h1><p class="small muted" style="margin:0">${esc(lede)}</p>
     <label class="stack" style="gap:4px"><span class="label">Username</span><input class="input" name="username" autocomplete="username" autocapitalize="none" required></label>

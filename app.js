@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-101';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-101';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-102';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-102';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -726,7 +726,21 @@ async function renderShort(code) {
   try { const r = await fetch(`${API_BASE}/api/order?c=${code}`); if (r.ok) data = (await r.json()).data; } catch { /* shown as broken */ }
   if (route.name === 'short' && route.code === code) renderView(null, data, `o-${code}`);
 }
-function renderView(code, preset, memoCode) {
+// "Download design files": shop only, so it asks for the memo login first.
+async function renderFiles(code) {
+  const memo = await import('./memo.js?v=20261215-102');
+  memo.shopOnly($app, async () => {
+    if (route.name !== 'files' || route.code !== code) return;
+    const short = /^o-([A-Za-z0-9]{10})$/.exec(code);
+    if (!short) return renderView(code, undefined, undefined, true);
+    $app.innerHTML = `<section class="pad stack" style="padding-top:40px;align-items:center;text-align:center"><p class="lede">Loading the design…</p></section>`;
+    let data = null;
+    try { const r = await fetch(`${API_BASE}/api/order?c=${short[1]}`); if (r.ok) data = (await r.json()).data; } catch { /* shown as broken */ }
+    if (route.name === 'files' && route.code === code) renderView(null, data, code, true);
+  }, 'Design files', 'Shop only. Log in to download the print pictures.');
+}
+// files: the shop-only "Design files" page (after the memo login), the only place with the Download JPG buttons.
+function renderView(code, preset, memoCode, files = false) {
   let data;
   if (preset !== undefined) data = preset;
   else try { data = JSON.parse(unb64u(code)); } catch { data = null; }
@@ -740,7 +754,8 @@ function renderView(code, preset, memoCode) {
   }
   $app.innerHTML = `
     <section class="pad stack" style="padding-top:4px;gap:6px">
-      <h1 class="h1" style="font-size:28px">Order design</h1>
+      ${files ? `<a href="#/${memoCode ? `o/${memoCode.slice(2)}` : `v/${code}`}" class="small" style="align-self:flex-start">← Back to the order design</a>` : ''}
+      <h1 class="h1" style="font-size:28px">${files ? 'Design files' : 'Order design'}</h1>
       ${data.id ? `<p class="lede">Order <b>${esc(data.id)}</b> · ${items.length} item${items.length === 1 ? '' : 's'}</p>` : ''}
     </section>
     ${items.map((i, n) => {
@@ -751,10 +766,11 @@ function renderView(code, preset, memoCode) {
         ${PHOTO_PIDS.includes(i.p) && Array.isArray(i.s.photoIds) && i.s.photoIds.some((x) => DRIVE_ID.test(x)) ? `<div class="card tight" style="margin-top:0"><p style="margin:0 0 8px;font-weight:600">${i.p === 'book' ? 'Customer photos for the photobook pages' : i.p === 'custom' ? `Customer picture${i.s.photoIds.length > 1 ? 's' : ''} for the design` : `Customer photo${i.s.photoIds.length > 1 ? 's' : ''} to draw from`}</p>
           <div class="grid2">${i.s.photoIds.filter((x) => DRIVE_ID.test(x)).map((x, k) => `<a href="https://drive.google.com/file/d/${encodeURIComponent(x)}/view" target="_blank" rel="noopener" style="display:block;border-radius:12px;overflow:hidden;background:#E4E2DB"><img src="${drivePic(x)}" data-drive alt="Customer photo ${k + 1}" loading="lazy" referrerpolicy="no-referrer" style="display:block;width:100%;height:auto"></a>`).join('')}</div>
           <p class="small muted" style="margin:8px 0 0">Tap a photo to open the full size in Google Drive.</p></div>` : ''}
-        ${JPG_ITEMS.includes(i.p) ? jpgCard(n, st, i.p) : ''}
+        ${files && JPG_ITEMS.includes(i.p) ? jpgCard(n, st, i.p) : ''}
       </section>`;
     }).join('')}
-    ${data.c || data.hasC ? `<section class="pad" style="margin-top:22px"><a class="cta wide" href="#/c/${memoCode || code}" style="margin-bottom:10px">🛠 Custom order · shop only</a></section><section class="pad"><a class="cta wide" href="#/m/${memoCode || code}" style="background:#121212;color:#fff;border-color:#121212">🧾 Open memo (invoice) · shop only</a></section>` : ''}
+    ${!files && (data.c || data.hasC) ? `<section class="pad" style="margin-top:22px"><a class="cta wide" href="#/c/${memoCode || code}" style="margin-bottom:10px">🛠 Custom order · shop only</a></section><section class="pad"><a class="cta wide" href="#/m/${memoCode || code}" style="background:#121212;color:#fff;border-color:#121212">🧾 Open memo (invoice) · shop only</a></section>` : ''}
+    ${!files && items.some((i) => JPG_ITEMS.includes(i.p)) ? `<section class="pad" style="margin-top:${data.c || data.hasC ? 10 : 22}px"><a class="cta wide" href="#/d/${memoCode || code}" style="background:#fff;color:#121212;border-color:#121212">⬇️ Download design files · shop only</a></section>` : ''}
     <div style="height:24px"></div>`;
   $app.querySelectorAll('[data-jpg]').forEach((b) => b.addEventListener('click', () => saveJPG(b, items[+b.dataset.n], data.id)));
   // Drive needs a moment to make the preview of a just-uploaded photo, so a failed one is tried again.
@@ -774,7 +790,7 @@ async function saveJPG(btn, item, orderId) {
   try {
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     // The jersey draws its own picture (products.js); the rest come from flat-design.js.
-    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-101')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
+    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-102')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
     const a = Object.assign(document.createElement('a'), { href: url, download: file });
     document.body.append(a); a.click(); a.remove();
@@ -817,6 +833,8 @@ function parse() {
   if (v) return { name: 'view', code: v[1] };
   const co = h.match(/^c\/([\w-]+)/);
   if (co) return { name: 'custom', code: co[1] };
+  const dl = h.match(/^d\/([\w-]+)/);
+  if (dl) return { name: 'files', code: dl[1] };
   const mm = h.match(/^m\/([\w-]+)/);
   if (mm) return { name: 'memo', code: mm[1] };
   return { name: 'home' };
@@ -830,10 +848,11 @@ function render() {
   else if (route.name === 'bag') { renderBag(); checkUpdate(); }
   else if (route.name === 'view') renderView(route.code);
   else if (route.name === 'short') renderShort(route.code);
-  else if (route.name === 'custom') import('./memo.js?v=20261215-101').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
-  else if (route.name === 'memo') import('./memo.js?v=20261215-101').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'files') renderFiles(route.code);
+  else if (route.name === 'custom') import('./memo.js?v=20261215-102').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-102').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
-  if (route.name === 'custom' || route.name === 'memo') checkUpdate(true);
+  if (route.name === 'custom' || route.name === 'memo' || route.name === 'files') checkUpdate(true);
   if (route.name === 'home') trackProductView(homePid);
   else if (route.name === 'product') trackProductView(route.pid);
   document.title = route.name === 'product' ? `${PRODUCTS[route.pid].title} · ${SHOP.name}` : `${SHOP.name} · Custom 3D-printed keyrings`;
