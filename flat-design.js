@@ -3,13 +3,14 @@
 // Loaded only when someone presses "Download JPG" on the order design page.
 import * as hb from './vendor/hb.js';
 import Clip from './vendor/clipper.js';
-import { KIT } from './products.js?v=20261215-97';
+import { KIT } from './products.js?v=20261215-101';
 
 const { F, C, N, SHAPES, PLATFORM_ICON, PLATFORM_SOLID, NFC_WAVES, LIGHT, fit, SYMBOLS, symsOf, plainName } = KIT;
 
 // Print rules, in mm (0.4 mm nozzle).
 const HOLE_R = 2.25, TAB_R = 5;          // 4.5 mm hole with 2.75 mm of plastic around it
-const MIN_LINE = 1;                      // thinnest line we aim for
+const MIN_LINE = 1;                      // thinnest line we aim for in icons
+const PRINT_LINE = .6;                   // a letter's hairline thinner than this is thickened to it
 const MAX_LETTER_H = 22;                 // keeps very short names from getting huge
 const NFC_TAG_W = 85, NFC_SHAPE_SCALE = .3; // default sizes of the NFC keychains
 const PLATE_W = 80, BAG_W = 60;          // "≈ 8 × 3.5 cm" and "≈ 6 × 7 cm" on the shop page
@@ -197,11 +198,23 @@ const place = (polys, size, dx = 0, dy = 0) => union(toInt(polys.map((p) => p.ma
 const shift = (paths, dx, dy) => paths.map((p) => p.map(({ X, Y }) => ({ X: X + Math.round(dx * K), Y: Y + Math.round(dy * K) })));
 const centre = (paths, x, y) => { const b = bounds(paths); return shift(paths, x - b.cx, y - b.cy); };
 
-// Parts of a shape narrower than MIN_LINE (sharp corners don't count).
-const thin = (p) => { const keep = offset(offset(offset(p, -(MIN_LINE / 2 - .02)), MIN_LINE / 2 - .02), .12); return outers(minus(p, keep)).filter((q) => Math.abs(Clip.Clipper.Area(q)) / K / K > .12); };
-// Thickens only the weak strokes, and leaves the rest of the letter as the customer saw it.
+// Hairlines narrower than PRINT_LINE that join two thicker parts (sharp corners don't count). Pointed ends and
+// serif tips, joined at one end only, aren't counted: thickening them drew round blobs that the font doesn't have.
+const thin = (p, w = PRINT_LINE) => {
+  const keep = offset(offset(offset(p, -(w / 2 - .02)), w / 2 - .02), .12);
+  return outers(minus(p, keep)).filter((q) => Math.abs(Clip.Clipper.Area(q)) / K / K > .12 && outers(within(offset([q], .06), keep)).length >= 2);
+};
+// Thickens only the weak hairlines, and leaves the rest of the letter exactly as the font draws it.
 function sturdy(p) {
-  for (let i = 0; i < 4; i++) { const t = thin(p); if (!t.length) break; p = union(p, offset(t, .12)); }
+  for (let i = 0; i < 4; i++) {
+    const t = thin(p); if (!t.length) break;
+    // Lines the nozzle can print (0.4 mm and up) grow only inward, into notches and counters, so the letter's
+    // outline stays the font's. Only lines too thin to print at all may grow outward too.
+    const hull = offset(offset(p, .3), -.3), tooThin = thin(p, .4);
+    const grown = union(within(offset(t, .12), hull), offset(tooThin, .12));
+    if (Math.abs(areaOf(grown) - areaOf(within(grown, p))) < .001) break; // nothing left that can grow
+    p = union(p, grown);
+  }
   return p;
 }
 const reversed = (paths, w) => paths.map((p) => p.map(({ X, Y }) => ({ X: Math.round(w * K) - X, Y })).reverse());
@@ -373,7 +386,7 @@ function write(d, title) {
   const all = [{ id: 'base', color: d.baseColor, paths: d.base }, ...d.layers];
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">\n<title>${esc(title)}</title>\n${all.map((l) => `<g id="${l.id}_${N(l.color).toLowerCase().replace(/\s+/g, '-')}"><path fill="${C(l.color)}" fill-rule="evenodd" d="${path(l.paths)}"/></g>`).join('\n')}\n</svg>\n`,
-    edge: d.edge || [d.baseColor], w: b.w, h: b.h, colors: [...new Set(all.map((l) => N(l.color)))], pieces: outers(d.base).length, thin: d.layers.some((l) => thin(l.paths).length),
+    edge: d.edge || [d.baseColor], w: b.w, h: b.h, colors: [...new Set(all.map((l) => N(l.color)))], pieces: outers(d.base).length, thin: d.layers.some((l) => thin(l.paths, .4).length),
   };
 }
 

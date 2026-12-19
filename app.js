@@ -1,5 +1,5 @@
-import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-97';
-import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-97';
+import { SHOP, DELIVERY, MEMBERSHIP, REAL_PHOTOS, PRICES, BIG_ORDER, ADVANCE } from './config.js?v=20261215-101';
+import { PRODUCTS, ORDER, CARD_IMG, UI, KIT, esc, tk, extrude, C, N, COLORS, jerseyJPG } from './products.js?v=20261215-101';
 
 // ── storage (wrapped: private mode can throw) ──────────────
 // Count whole letters, so a Bangla letter with its vowel sign counts once.
@@ -774,12 +774,12 @@ async function saveJPG(btn, item, orderId) {
   try {
     const st = { ...PRODUCTS[item.p].init(item.s.name || ''), ...item.s };
     // The jersey draws its own picture (products.js); the rest come from flat-design.js.
-    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-97')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
+    const r = item.p === 'jersey' ? await jerseyJPG(st) : await (await import('./flat-design.js?v=20261215-101')).flatJPG(item.p, st, side), url = URL.createObjectURL(r.blob);
     const file = [orderId, item.p, String((item.p === 'plate' ? st.main : st.name) || '').trim(), side === 'back' ? 'back' : ''].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
     const a = Object.assign(document.createElement('a'), { href: url, download: file });
     document.body.append(a); a.click(); a.remove();
     out.innerHTML = `<img src="${url}" alt="${esc(`Flat print design, ${side}`)}">
-      <p class="small muted" style="margin:8px 0 0">Drawn for ${r.w.toFixed(0)} × ${r.h.toFixed(0)} mm · ${esc(r.colors.join(', '))}${r.thin ? '<br><b>Some lines are under 1 mm at this size. Check them before printing.</b>' : ''}</p>`;
+      <p class="small muted" style="margin:8px 0 0">Drawn for ${r.w.toFixed(0)} × ${r.h.toFixed(0)} mm · ${esc(r.colors.join(', '))}${r.thin ? '<br><b>Some lines are very thin at this size. Check them before printing.</b>' : ''}</p>`;
   } catch (e) {
     out.innerHTML = `<p class="error" style="margin:0">${esc(e.message || 'Could not make the picture. Try again.')}</p>`;
   }
@@ -830,8 +830,8 @@ function render() {
   else if (route.name === 'bag') { renderBag(); checkUpdate(); }
   else if (route.name === 'view') renderView(route.code);
   else if (route.name === 'short') renderShort(route.code);
-  else if (route.name === 'custom') import('./memo.js?v=20261215-97').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
-  else if (route.name === 'memo') import('./memo.js?v=20261215-97').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
+  else if (route.name === 'custom') import('./memo.js?v=20261215-101').then((m) => m.openCustomOrder($app, route.code, { API_BASE, unb64u, cleanState, loadIntoBag }));
+  else if (route.name === 'memo') import('./memo.js?v=20261215-101').then((m) => m.renderMemo($app, route.code, { API_BASE, unb64u, cleanState, calcTotals, PHOTO_PIDS, DRIVE_ID, drivePic, memberKey, MEMBER_CARD }));
   else renderDone();
   if (route.name === 'custom' || route.name === 'memo') checkUpdate(true);
   if (route.name === 'home') trackProductView(homePid);
